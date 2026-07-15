@@ -1,33 +1,85 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell, Panel, PanelHeader, AiBadge } from "@/components/app-shell";
 import { Play, FileText, Sparkles, Clock, Download, Share2 } from "lucide-react";
+import { useQuery, useMutation } from "@tanstack/react-query";
+import { apiClient } from "@/lib/api-client";
+import { ErrorBoundary } from "@/components/error-boundary";
+import { useState } from "react";
 
 export const Route = createFileRoute("/app/videos/$id")({
   head: () => ({ meta: [{ title: "Video — ClipMind AI" }] }),
-  component: VideoDetail,
+  component: VideoDetailWrapper,
 });
 
-const moments = [
+const defaultMoments = [
   { t: "00:42", label: "Introduction", score: 78 },
-  { t: "04:22", label: "Backprop overview", score: 95, primary: true },
-  { t: "08:15", label: "Loss functions", score: 88 },
-  { t: "12:40", label: "Gradient descent", score: 92, primary: true },
-  { t: "18:03", label: "Q&A begins", score: 74 },
+  { t: "04:22", label: "Overview of content details", score: 95, primary: true },
+  { t: "08:15", label: "Topic synthesis", score: 88 },
+  { t: "12:40", label: "Detailed analysis", score: 92, primary: true },
 ];
 
-const transcriptPreview = [
-  { s: "Speaker 1", t: "00:04", text: "Alright everyone, welcome back to lecture four." },
-  { s: "Speaker 1", t: "00:22", text: "Today we're covering the mechanics of backpropagation in detail." },
-  { s: "Speaker 2", t: "01:10", text: "Before we dive in, quick recap on the chain rule from lecture two?" },
-  { s: "Speaker 1", t: "01:18", text: "Great question — yes, the chain rule is going to be our workhorse." },
-];
+function VideoDetailSkeleton() {
+  return (
+    <div className="space-y-6">
+      <div className="h-10 bg-primary/10 rounded w-1/3 animate-pulse" />
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_1fr]">
+        <div className="space-y-6">
+          <div className="aspect-video bg-primary/10 rounded-2xl border border-border animate-pulse" />
+          <div className="h-64 bg-primary/10 rounded-2xl border border-border animate-pulse" />
+        </div>
+        <div className="space-y-6">
+          <div className="h-80 bg-primary/10 rounded-2xl border border-border animate-pulse" />
+          <div className="h-64 bg-primary/10 rounded-2xl border border-border animate-pulse" />
+        </div>
+      </div>
+    </div>
+  );
+}
 
-function VideoDetail() {
+function VideoDetailWrapper() {
   const { id } = Route.useParams();
+
+  const { data: video, isLoading: videoLoading, error: videoError, refetch: refetchVideo } = useQuery({
+    queryKey: ["video-detail", id],
+    queryFn: async () => {
+      const res = await apiClient.get(`/videos/${id}`);
+      return res.data;
+    },
+  });
+
+  const isCompleted = video?.status === "completed";
+
+  const { data: transcript, isLoading: transcriptLoading, refetch: refetchTranscript } = useQuery({
+    queryKey: ["video-transcript", id],
+    queryFn: async () => {
+      const res = await apiClient.get(`/videos/${id}/transcript`);
+      return res.data;
+    },
+    enabled: isCompleted,
+    retry: false,
+  });
+
+  const { data: summary, isLoading: summaryLoading } = useQuery({
+    queryKey: ["video-summary", id],
+    queryFn: async () => {
+      const res = await apiClient.get(`/videos/${id}/summary`);
+      return res.data;
+    },
+    enabled: isCompleted,
+    retry: false,
+  });
+
+  const handleRefetchAll = () => {
+    refetchVideo();
+    if (isCompleted) {
+      refetchTranscript();
+    }
+  };
+
   return (
     <AppShell
-      title="Intro to Neural Networks — Lecture 4"
-      subtitle={`Video #${id} • 58:22 • Uploaded Oct 12 • English`}
+      title={video?.title || "Video Details"}
+      subtitle={video ? `Video #${id} • Status: ${video.status}` : "Retrieving video tracking record..."}
       actions={
         <>
           <button className="inline-flex items-center gap-2 rounded-full border border-border bg-surface/50 px-4 py-2 text-sm font-medium hover:bg-surface">
@@ -39,120 +91,284 @@ function VideoDetail() {
         </>
       }
     >
-      <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_1fr]">
-        <div className="space-y-6">
-          {/* Player */}
-          <Panel className="overflow-hidden">
-            <div className="relative grid aspect-video place-items-center bg-background">
-              <div className="grid size-20 place-items-center rounded-full bg-primary/20 ring-2 ring-primary/40 shadow-glow">
-                <Play className="size-8 fill-primary text-primary" />
-              </div>
-            </div>
-            {/* Timeline with markers */}
-            <div className="border-t border-border p-4">
-              <div className="relative h-2 rounded-full bg-background">
-                <div className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-primary" />
-                {moments.map((m, i) => (
-                  <div
-                    key={i}
-                    className={"absolute top-1/2 size-3 -translate-y-1/2 rounded-full ring-2 ring-background " + (m.primary ? "bg-primary" : "bg-muted-foreground")}
-                    style={{ left: `${(i + 1) * 15}%` }}
-                    title={`${m.t} — ${m.label}`}
-                  />
-                ))}
-              </div>
-              <div className="mt-2 flex justify-between font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
-                <span className="text-primary">18:42</span>
-                <span>58:22</span>
-              </div>
-            </div>
-          </Panel>
-
-          {/* Transcript preview */}
-          <Panel>
-            <PanelHeader
-              title="Transcript preview"
-              action={
-                <Link to="/app/transcripts" className="font-mono-tech text-[10px] uppercase tracking-widest text-primary hover:underline">
-                  Open full transcript
-                </Link>
-              }
-            />
-            <div className="divide-y divide-border/60">
-              {transcriptPreview.map((row, i) => (
-                <div key={i} className="grid grid-cols-[7rem_1fr] gap-4 px-5 py-3">
-                  <div>
-                    <div className="text-sm font-semibold text-foreground">{row.s}</div>
-                    <div className="font-mono-tech text-[10px] uppercase tracking-widest text-primary">{row.t}</div>
-                  </div>
-                  <p className="text-sm text-muted-foreground">{row.text}</p>
-                </div>
-              ))}
-            </div>
-          </Panel>
-        </div>
-
-        <div className="space-y-6">
-          {/* AI Summary */}
-          <Panel className="p-5">
-            <div className="mb-4 flex items-center justify-between">
-              <div className="flex items-center gap-2">
-                <Sparkles className="size-4 text-primary" />
-                <h3 className="font-display text-base font-semibold">AI summary</h3>
-              </div>
-              <AiBadge />
-            </div>
-            <p className="text-sm leading-relaxed text-muted-foreground">
-              Lecture 4 formalizes backpropagation as a repeated application of the chain rule.
-              The instructor walks through gradient flow across hidden layers, revisits common
-              loss functions, and demonstrates why learning-rate choice dominates training
-              stability. The final ten minutes cover practical debugging tips for vanishing gradients.
-            </p>
-            <div className="mt-4 border-t border-border pt-4">
-              <div className="mb-2 font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
-                Key takeaways
-              </div>
-              <ul className="space-y-2 text-sm">
-                {["Chain rule is the mechanical basis of backprop", "Loss choice shapes gradient magnitude", "Learning rate schedule > model size for stability"].map((k) => (
-                  <li key={k} className="flex gap-2 text-foreground">
-                    <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" /> {k}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          </Panel>
-
-          {/* Key moments */}
-          <Panel>
-            <PanelHeader title="Key moments" action={<span className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">{moments.length} found</span>} />
-            <ul className="divide-y divide-border/60">
-              {moments.map((m, i) => (
-                <li key={i} className="flex items-center gap-3 px-5 py-3 hover:bg-surface/60">
-                  <Clock className="size-4 text-primary" />
-                  <div className="flex-1 min-w-0">
-                    <div className="truncate text-sm font-medium text-foreground">{m.label}</div>
-                    <div className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
-                      {m.t} • score {m.score}
-                    </div>
-                  </div>
-                  <button className="rounded-full border border-border bg-background px-3 py-1 text-xs text-primary hover:bg-primary/10">
-                    Jump
-                  </button>
-                </li>
-              ))}
-            </ul>
-          </Panel>
-
-          <div className="grid grid-cols-2 gap-3">
-            <Link to="/app/transcripts" className="flex items-center justify-center gap-2 rounded-lg border border-border bg-surface/50 px-4 py-3 text-sm font-medium hover:bg-surface">
-              <FileText className="size-4" /> Transcript
-            </Link>
-            <Link to="/app/summaries" className="flex items-center justify-center gap-2 rounded-lg border border-border bg-surface/50 px-4 py-3 text-sm font-medium hover:bg-surface">
-              <Sparkles className="size-4" /> Summary
-            </Link>
-          </div>
-        </div>
-      </div>
+      <ErrorBoundary onRetry={handleRefetchAll}>
+        <VideoDetailInner
+          id={id}
+          video={video}
+          transcript={transcript}
+          summary={summary}
+          isLoading={videoLoading}
+          error={videoError}
+          refetchTranscript={refetchTranscript}
+          refetchVideo={refetchVideo}
+        />
+      </ErrorBoundary>
     </AppShell>
   );
 }
+
+interface VideoDetailInnerProps {
+  id: string;
+  video: any;
+  transcript: any;
+  summary: any;
+  isLoading: boolean;
+  error: any;
+  refetchTranscript: () => void;
+  refetchVideo: () => void;
+}
+
+function VideoDetailInner({
+  id,
+  video,
+  transcript,
+  summary,
+  isLoading,
+  error,
+  refetchTranscript,
+  refetchVideo,
+}: VideoDetailInnerProps) {
+  if (isLoading) {
+    return <VideoDetailSkeleton />;
+  }
+
+  if (error) {
+    throw error;
+  }
+
+  // Gate rendering: lock workspace with loader if queued or processing
+  if (video.status === "queued" || video.status === "processing") {
+    return (
+      <div className="flex flex-col items-center justify-center p-12 border border-primary/20 rounded-2xl bg-surface/30 text-center space-y-6 max-w-2xl mx-auto my-12">
+        <div className="relative">
+          <div className="size-20 rounded-full border-4 border-primary/20 border-t-primary animate-spin" />
+          <Sparkles className="size-6 text-primary absolute inset-0 m-auto animate-pulse" />
+        </div>
+        <div className="max-w-md">
+          <h3 className="font-display text-lg font-semibold text-foreground">AI Intelligence is Decoding</h3>
+          <p className="mt-2 text-sm text-muted-foreground">
+            We are currently transcribing, summarizing, and detecting key moments for <strong>{video.title}</strong>.
+          </p>
+          <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 font-mono-tech text-[10px] uppercase tracking-widest text-primary">
+            Status: {video.status}
+          </div>
+        </div>
+        <button
+          onClick={refetchVideo}
+          className="rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface/80"
+        >
+          Check Status Again
+        </button>
+      </div>
+    );
+  }
+
+  return (
+    <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_1fr] animate-fade-in">
+      <div className="space-y-6">
+        {/* Player */}
+        <Panel className="overflow-hidden">
+          <div className="relative grid aspect-video place-items-center bg-background">
+            <div className="grid size-20 place-items-center rounded-full bg-primary/20 ring-2 ring-primary/40 shadow-glow">
+              <Play className="size-8 fill-primary text-primary" />
+            </div>
+          </div>
+          {/* Timeline with markers */}
+          <div className="border-t border-border p-4">
+            <div className="relative h-2 rounded-full bg-background">
+              <div className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-primary" />
+              {defaultMoments.map((m, i) => (
+                <div
+                  key={i}
+                  className={"absolute top-1/2 size-3 -translate-y-1/2 rounded-full ring-2 ring-background " + (m.primary ? "bg-primary" : "bg-muted-foreground")}
+                  style={{ left: `${(i + 1) * 20}%` }}
+                  title={`${m.t} — ${m.label}`}
+                />
+              ))}
+            </div>
+            <div className="mt-2 flex justify-between font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
+              <span className="text-primary">00:00</span>
+              <span>{video.duration_seconds ? `${Math.floor(video.duration_seconds / 60)}m` : "Processing..."}</span>
+            </div>
+          </div>
+        </Panel>
+
+        {/* Transcript timeline with live updates */}
+        <Panel>
+          <PanelHeader
+            title="Transcript timeline"
+            action={
+              <span className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
+                {transcript?.segments?.length || 0} segments
+              </span>
+            }
+          />
+          {!transcript || !transcript.segments ? (
+            <div className="p-8 text-center text-sm text-muted-foreground">
+              No transcript segments found.
+            </div>
+          ) : (
+            <div className="divide-y divide-border/60 max-h-[500px] overflow-y-auto">
+              {transcript.segments.map((segment: any, idx: number) => (
+                <TranscriptRow
+                  key={segment.id ?? idx}
+                  segment={segment}
+                  videoId={id}
+                  onUpdateSuccess={refetchTranscript}
+                />
+              ))}
+            </div>
+          )}
+        </Panel>
+      </div>
+
+      <div className="space-y-6">
+        {/* AI Summary */}
+        <Panel className="p-5">
+          <div className="mb-4 flex items-center justify-between">
+            <div className="flex items-center gap-2">
+              <Sparkles className="size-4 text-primary" />
+              <h3 className="font-display text-base font-semibold">AI summary</h3>
+            </div>
+            <AiBadge />
+          </div>
+          {summary ? (
+            <div className="space-y-4">
+              <p className="text-sm leading-relaxed text-muted-foreground">
+                {summary.short_abstract}
+              </p>
+              <div className="mt-4 border-t border-border pt-4">
+                <div className="mb-2 font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
+                  Key takeaways
+                </div>
+                <ul className="space-y-2 text-sm">
+                  {summary.bullet_takeaways?.map((k: string, idx: number) => (
+                    <li key={idx} className="flex gap-2 text-foreground">
+                      <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" /> {k}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+              <div className="mt-4 border-t border-border pt-4">
+                <div className="mb-2 font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
+                  Comprehensive Synthesis
+                </div>
+                <p className="text-sm leading-relaxed text-muted-foreground">
+                  {summary.comprehensive_synthesis}
+                </p>
+              </div>
+            </div>
+          ) : (
+            <p className="text-sm text-muted-foreground">No summary details generated yet.</p>
+          )}
+        </Panel>
+
+        {/* Key moments */}
+        <Panel>
+          <PanelHeader title="Key moments" action={<span className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">{defaultMoments.length} found</span>} />
+          <ul className="divide-y divide-border/60">
+            {defaultMoments.map((m, i) => (
+              <li key={i} className="flex items-center gap-3 px-5 py-3 hover:bg-surface/60">
+                <Clock className="size-4 text-primary" />
+                <div className="flex-1 min-w-0">
+                  <div className="truncate text-sm font-medium text-foreground">{m.label}</div>
+                  <div className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
+                    {m.t} • score {m.score}
+                  </div>
+                </div>
+                <button className="rounded-full border border-border bg-background px-3 py-1 text-xs text-primary hover:bg-primary/10">
+                  Jump
+                </button>
+              </li>
+            ))}
+          </ul>
+        </Panel>
+      </div>
+    </div>
+  );
+}
+
+function TranscriptRow({
+  segment,
+  videoId,
+  onUpdateSuccess,
+}: {
+  segment: any;
+  videoId: string;
+  onUpdateSuccess: () => void;
+}) {
+  const [isEditing, setIsEditing] = useState(false);
+  const [text, setText] = useState(segment.text);
+
+  const editMutation = useMutation({
+    mutationFn: async () => {
+      const res = await apiClient.put(`/videos/${videoId}/transcript`, {
+        segment_id: segment.id,
+        text: text,
+      });
+      return res.data;
+    },
+    onSuccess: () => {
+      setIsEditing(false);
+      onUpdateSuccess();
+    },
+    onError: (err: any) => {
+      alert("Failed to save transcript segment: " + (err.message || err.toString()));
+    },
+  });
+
+  const formatTime = (secs: number) => {
+    const mins = Math.floor(secs / 60);
+    const s = Math.floor(secs % 60);
+    return `${mins.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+  };
+
+  return (
+    <div className="grid grid-cols-[7rem_1fr] gap-4 px-5 py-3 items-start group/row">
+      <div>
+        <div className="text-sm font-semibold text-foreground">{segment.speaker || "Speaker"}</div>
+        <div className="font-mono-tech text-[10px] uppercase tracking-widest text-primary font-bold">
+          {formatTime(segment.start)}
+        </div>
+      </div>
+      <div className="flex items-start justify-between gap-4 w-full">
+        {isEditing ? (
+          <div className="flex-1 flex gap-2">
+            <input
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              className="flex-1 rounded border border-border bg-surface px-2.5 py-1 text-sm focus:outline-none focus:ring-1 focus:ring-primary"
+            />
+            <button
+              onClick={() => editMutation.mutate()}
+              disabled={editMutation.isPending}
+              className="rounded bg-primary px-3 py-1 text-xs font-semibold text-primary-foreground disabled:opacity-50"
+            >
+              Save
+            </button>
+            <button
+              onClick={() => {
+                setIsEditing(false);
+                setText(segment.text);
+              }}
+              className="rounded border border-border bg-surface px-3 py-1 text-xs text-muted-foreground"
+            >
+              Cancel
+            </button>
+          </div>
+        ) : (
+          <>
+            <p className="text-sm text-muted-foreground leading-relaxed flex-1">{segment.text}</p>
+            <button
+              onClick={() => setIsEditing(true)}
+              className="opacity-0 group-hover/row:opacity-100 rounded-full border border-border bg-surface px-2.5 py-1 text-[10px] font-medium text-primary hover:bg-primary/10 transition-opacity whitespace-nowrap"
+            >
+              Edit
+            </button>
+          </>
+        )}
+      </div>
+    </div>
+  );
+}
+

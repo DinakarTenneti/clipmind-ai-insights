@@ -1,33 +1,57 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell, Panel, PanelHeader, StatCard, AiBadge, ProgressBar } from "@/components/app-shell";
 import { Upload, Play, ArrowUpRight, Sparkles } from "lucide-react";
+import { useQuery } from "@tanstack/react-query";
+import { apiClient } from "@/lib/api-client";
+import { ErrorBoundary } from "@/components/error-boundary";
 
 export const Route = createFileRoute("/app/")({
   head: () => ({
     meta: [{ title: "Dashboard — ClipMind AI" }],
   }),
-  component: Dashboard,
+  component: DashboardWrapper,
 });
 
-const queue = [
-  { title: "Q3 All-Hands Recording", stage: "Transcription", progress: 85, eta: "2m left" },
-  { title: "Intro to Neural Networks — Lecture 4", stage: "Analyzing moments", progress: 42, eta: "12m left" },
-  { title: "Interview: David Heinemeier", stage: "Summarizing", progress: 68, eta: "5m left" },
-];
+function DashboardSkeleton() {
+  return (
+    <div className="space-y-8">
+      {/* Stat grid */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        {[1, 2, 3, 4].map((i) => (
+          <div key={i} className="h-28 rounded-2xl bg-surface/30 border border-border/50 p-5 flex flex-col justify-between animate-pulse">
+            <div className="h-3.5 w-24 bg-primary/10 rounded" />
+            <div className="h-8 w-16 bg-primary/10 rounded mt-2" />
+            <div className="h-3 w-28 bg-primary/10 rounded mt-2" />
+          </div>
+        ))}
+      </div>
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        <div className="space-y-6 xl:col-span-2">
+          <div className="h-64 rounded-2xl bg-surface/20 border border-border/50 animate-pulse" />
+          <div className="h-48 rounded-2xl bg-surface/20 border border-border/50 animate-pulse" />
+        </div>
+        <div className="space-y-6">
+          <div className="h-80 rounded-2xl bg-surface/20 border border-border/50 animate-pulse" />
+          <div className="h-40 rounded-2xl bg-surface/20 border border-border/50 animate-pulse" />
+        </div>
+      </div>
+    </div>
+  );
+}
 
-const summaries = [
-  { title: "Product Strategy Sync", duration: "14:20", when: "3 days ago" },
-  { title: "User Interview #08 — Onboarding friction", duration: "45:10", when: "1 week ago" },
-  { title: "Design Feedback Workshop", duration: "58:32", when: "2 weeks ago" },
-];
+function DashboardWrapper() {
+  const { data, isLoading, error, refetch } = useQuery({
+    queryKey: ["analytics-overview"],
+    queryFn: async () => {
+      const res = await apiClient.get("/analytics/overview");
+      return res.data;
+    },
+  });
 
-const usage = [40, 55, 30, 80, 95, 50, 65, 72, 88, 60, 45, 78];
-
-function Dashboard() {
   return (
     <AppShell
       title="Overview"
-      subtitle="Welcome back, Alex. Your videos are ready."
+      subtitle="Welcome back. Your videos are ready."
       actions={
         <Link
           to="/app/upload"
@@ -37,32 +61,62 @@ function Dashboard() {
         </Link>
       }
     >
-      <div className="space-y-8">
-        {/* Stat grid */}
-        <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
-          <StatCard label="Videos processed" value="128" delta="↑ 12 this week" />
-          <StatCard label="Hours transcribed" value="42.5" delta="↑ 4.8h this week" />
-          <StatCard label="AI summaries" value="94" delta="↑ 9 this week" />
-          <StatCard label="Credits remaining" value="1.2k" accent />
-        </div>
+      <ErrorBoundary onRetry={refetch}>
+        <DashboardInner data={data} isLoading={isLoading} error={error} />
+      </ErrorBoundary>
+    </AppShell>
+  );
+}
 
-        <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
-          {/* Queue + activity */}
-          <div className="space-y-6 xl:col-span-2">
-            <Panel>
-              <PanelHeader
-                title="Processing queue"
-                action={
-                  <span className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
-                    {queue.length} active
-                  </span>
-                }
-              />
+interface DashboardInnerProps {
+  data: any;
+  isLoading: boolean;
+  error: any;
+}
+
+function DashboardInner({ data, isLoading, error }: DashboardInnerProps) {
+  if (isLoading) {
+    return <DashboardSkeleton />;
+  }
+
+  if (error) {
+    throw error;
+  }
+
+  const { stats, queue = [], usage = [], recent_summaries = [], ai_activity = [] } = data || {};
+
+  return (
+    <div className="space-y-8 animate-fade-in">
+      {/* Stat grid */}
+      <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
+        <StatCard label="Videos processed" value={stats.videos_processed || "0"} delta="↑ active now" />
+        <StatCard label="Hours transcribed" value={stats.hours_transcribed || "0"} delta="↑ accumulated total" />
+        <StatCard label="AI summaries" value={stats.ai_summaries || "0"} delta="↑ active insights" />
+        <StatCard label="Credits remaining" value={stats.credits_remaining || "0"} accent />
+      </div>
+
+      <div className="grid grid-cols-1 gap-6 xl:grid-cols-3">
+        {/* Queue + activity */}
+        <div className="space-y-6 xl:col-span-2">
+          <Panel>
+            <PanelHeader
+              title="Processing queue"
+              action={
+                <span className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
+                  {queue.length} active
+                </span>
+              }
+            />
+            {queue.length === 0 ? (
+              <div className="p-8 text-center text-sm text-muted-foreground">
+                No active videos in the processing queue.
+              </div>
+            ) : (
               <div className="divide-y divide-border/60">
-                {queue.map((item) => (
-                  <div key={item.title} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto]">
+                {queue.map((item: any, idx: number) => (
+                  <div key={idx} className="grid grid-cols-[auto_minmax(0,1fr)_auto] items-center gap-4 px-5 py-4 sm:grid-cols-[auto_minmax(0,1fr)_9rem_auto]">
                     <div className="grid size-11 shrink-0 place-items-center rounded border border-border bg-background">
-                      <Play className="size-4 text-primary" />
+                      <Play className="size-4 text-primary animate-pulse" />
                     </div>
                     <div className="min-w-0">
                       <div className="truncate text-sm font-medium text-foreground">{item.title}</div>
@@ -77,43 +131,49 @@ function Dashboard() {
                   </div>
                 ))}
               </div>
-            </Panel>
+            )}
+          </Panel>
 
-            <Panel>
-              <PanelHeader title="Usage — last 12 weeks" />
-              <div className="flex h-48 items-end gap-1.5 px-5 py-6">
-                {usage.map((v, i) => (
-                  <div key={i} className="flex-1">
-                    <div
-                      className={
-                        "w-full rounded-t " +
-                        (v > 80 ? "bg-primary" : v > 60 ? "bg-primary/60" : "bg-primary/25")
-                      }
-                      style={{ height: `${v}%` }}
-                    />
-                  </div>
-                ))}
+          <Panel>
+            <PanelHeader title="Usage — last 12 weeks" />
+            <div className="flex h-48 items-end gap-1.5 px-5 py-6">
+              {usage.map((v: number, i: number) => (
+                <div key={i} className="flex-1">
+                  <div
+                    className={
+                      "w-full rounded-t transition-all duration-500 " +
+                      (v > 80 ? "bg-primary" : v > 60 ? "bg-primary/60" : "bg-primary/25")
+                    }
+                    style={{ height: `${v}%` }}
+                  />
+                </div>
+              ))}
+            </div>
+          </Panel>
+        </div>
+
+        {/* Recent + activity feed */}
+        <div className="space-y-6">
+          <Panel>
+            <PanelHeader
+              title="Recent summaries"
+              action={
+                <Link to="/app/library" className="font-mono-tech text-[10px] uppercase tracking-widest text-primary hover:underline">
+                  View all
+                </Link>
+              }
+            />
+            {recent_summaries.length === 0 ? (
+              <div className="p-8 text-center text-sm text-muted-foreground">
+                No summaries generated yet.
               </div>
-            </Panel>
-          </div>
-
-          {/* Recent + activity feed */}
-          <div className="space-y-6">
-            <Panel>
-              <PanelHeader
-                title="Recent summaries"
-                action={
-                  <Link to="/app/summaries" className="font-mono-tech text-[10px] uppercase tracking-widest text-primary hover:underline">
-                    View all
-                  </Link>
-                }
-              />
+            ) : (
               <div className="divide-y divide-border/60">
-                {summaries.map((s) => (
+                {recent_summaries.map((s: any) => (
                   <Link
-                    key={s.title}
+                    key={s.id}
                     to="/app/videos/$id"
-                    params={{ id: "demo" }}
+                    params={{ id: s.id }}
                     className="group flex items-start gap-3 px-5 py-4 transition-colors hover:bg-surface/60"
                   >
                     <div className="grid aspect-video w-20 shrink-0 place-items-center rounded border border-border bg-background text-primary">
@@ -132,20 +192,20 @@ function Dashboard() {
                   </Link>
                 ))}
               </div>
-            </Panel>
+            )}
+          </Panel>
 
-            <Panel className="p-5">
-              <div className="mb-3 flex items-center gap-2">
-                <Sparkles className="size-4 text-primary" />
-                <h3 className="font-display text-sm font-semibold">AI activity today</h3>
-              </div>
+          <Panel className="p-5">
+            <div className="mb-3 flex items-center gap-2">
+              <Sparkles className="size-4 text-primary" />
+              <h3 className="font-display text-sm font-semibold">AI activity today</h3>
+            </div>
+            {ai_activity.length === 0 ? (
+              <p className="text-sm text-muted-foreground">No recent activity.</p>
+            ) : (
               <ul className="space-y-3 text-sm">
-                {[
-                  { t: "09:24", body: "Summarized Q3 All-Hands (12 min saved)" },
-                  { t: "08:51", body: "Flagged 4 action items in Lecture 04" },
-                  { t: "08:12", body: "Transcript ready: User Interview #08" },
-                ].map((a) => (
-                  <li key={a.t} className="flex gap-3">
+                {ai_activity.map((a: any, idx: number) => (
+                  <li key={idx} className="flex gap-3">
                     <span className="font-mono-tech text-[10px] uppercase tracking-widest text-primary">
                       {a.t}
                     </span>
@@ -153,10 +213,11 @@ function Dashboard() {
                   </li>
                 ))}
               </ul>
-            </Panel>
-          </div>
+            )}
+          </Panel>
         </div>
       </div>
-    </AppShell>
+    </div>
   );
 }
+
