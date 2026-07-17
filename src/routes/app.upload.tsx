@@ -54,7 +54,10 @@ function UploadPage() {
       });
       return res.data;
     },
-    onSuccess: () => {
+    onSuccess: (data: any) => {
+      if (data && data.video_id) {
+        localStorage.setItem("latest_upload_id", data.video_id);
+      }
       navigate({ to: "/app/processing" });
     },
     onError: (err: any) => {

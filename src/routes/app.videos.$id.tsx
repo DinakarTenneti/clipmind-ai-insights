@@ -1,6 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell, Panel, PanelHeader, AiBadge } from "@/components/app-shell";
-import { Play, FileText, Sparkles, Clock, Download, Share2 } from "lucide-react";
+import { Play, FileText, Sparkles, Clock, Download, Share2, AlertCircle } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { ErrorBoundary } from "@/components/error-boundary";
@@ -47,7 +47,7 @@ function VideoDetailWrapper() {
     },
   });
 
-  const isCompleted = video?.status === "completed";
+  const isCompleted = video?.status === "completed" || video?.status === "ready";
 
   const { data: transcript, isLoading: transcriptLoading, refetch: refetchTranscript } = useQuery({
     queryKey: ["video-transcript", id],
@@ -136,26 +136,38 @@ function VideoDetailInner({
     throw error;
   }
 
-  // Gate rendering: lock workspace with loader if queued or processing
-  if (video.status === "queued" || video.status === "processing") {
+  // Gate rendering: lock workspace with loader if not fully completed
+  if (video.status !== "completed" && video.status !== "ready") {
+    const isFailed = video.status === "failed";
     return (
       <div className="flex flex-col items-center justify-center p-12 border border-primary/20 rounded-2xl bg-surface/30 text-center space-y-6 max-w-2xl mx-auto my-12">
         <div className="relative">
-          <div className="size-20 rounded-full border-4 border-primary/20 border-t-primary animate-spin" />
-          <Sparkles className="size-6 text-primary absolute inset-0 m-auto animate-pulse" />
+          {isFailed ? (
+            <AlertCircle className="size-16 text-destructive animate-pulse" />
+          ) : (
+            <>
+              <div className="size-20 rounded-full border-4 border-primary/20 border-t-primary animate-spin" />
+              <Sparkles className="size-6 text-primary absolute inset-0 m-auto animate-pulse" />
+            </>
+          )}
         </div>
         <div className="max-w-md">
-          <h3 className="font-display text-lg font-semibold text-foreground">AI Intelligence is Decoding</h3>
+          <h3 className="font-display text-lg font-semibold text-foreground">
+            {isFailed ? "AI Analysis Pipeline Failed" : "AI Intelligence is Decoding"}
+          </h3>
           <p className="mt-2 text-sm text-muted-foreground">
-            We are currently transcribing, summarizing, and detecting key moments for <strong>{video.title}</strong>.
+            {isFailed 
+              ? `We encountered an unexpected error processing "${video.title}". Please try uploading it again.`
+              : `We are currently transcribing, summarizing, and detecting key moments for "${video.title}".`
+            }
           </p>
-          <div className="mt-4 inline-flex items-center gap-2 rounded-full bg-primary/10 px-3 py-1 font-mono-tech text-[10px] uppercase tracking-widest text-primary">
+          <div className={`mt-4 inline-flex items-center gap-2 rounded-full px-3 py-1 font-mono-tech text-[10px] uppercase tracking-widest ${isFailed ? "bg-destructive/10 text-destructive" : "bg-primary/10 text-primary"}`}>
             Status: {video.status}
           </div>
         </div>
         <button
           onClick={refetchVideo}
-          className="rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface/80"
+          className="rounded-full border border-border bg-surface px-4 py-2 text-xs font-semibold text-foreground hover:bg-surface/80 animate-bounce"
         >
           Check Status Again
         </button>
