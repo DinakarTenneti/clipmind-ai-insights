@@ -190,6 +190,7 @@ function VideoDetailInner({
   }
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const isAudio = video?.video_url?.toLowerCase().split("?")[0].endsWith(".mp3");
 
   const formatTime = (secs: number) => {
     const mins = Math.floor(secs / 60);
@@ -211,12 +212,38 @@ function VideoDetailInner({
         <Panel className="overflow-hidden">
           <div className="relative aspect-video bg-background">
             {video?.video_url ? (
-              <video
-                ref={videoRef}
-                src={video.video_url.startsWith("http") ? video.video_url : `http://127.0.0.1:8000${video.video_url}`}
-                controls
-                className="w-full h-full object-contain"
-              />
+              isAudio ? (
+                <div className="w-full h-full flex flex-col items-center justify-center bg-surface/20 p-8 border border-border/40 rounded-t-2xl">
+                  {/* Premium animated waveform mockup */}
+                  <div className="flex items-center gap-1.5 h-16 mb-6">
+                    {[30, 45, 60, 25, 75, 45, 90, 50, 30, 60, 40, 70, 85, 30, 45, 60, 20].map((h, i) => (
+                      <div
+                        key={i}
+                        className="w-1.5 rounded-full bg-primary/45 animate-pulse"
+                        style={{
+                          height: `${h}%`,
+                          animationDelay: `${i * 0.08}s`,
+                          animationDuration: "1.4s",
+                        }}
+                      />
+                    ))}
+                  </div>
+                  <audio
+                    ref={videoRef as any}
+                    src={video.video_url.startsWith("http") ? video.video_url : `http://127.0.0.1:8000${video.video_url}`}
+                    controls
+                    className="w-full max-w-md"
+                  />
+                  <span className="mt-4 text-xs text-muted-foreground font-mono-tech uppercase tracking-widest">Audio Track Active</span>
+                </div>
+              ) : (
+                <video
+                  ref={videoRef}
+                  src={video.video_url.startsWith("http") ? video.video_url : `http://127.0.0.1:8000${video.video_url}`}
+                  controls
+                  className="w-full h-full object-contain"
+                />
+              )
             ) : (
               <div className="relative w-full h-full grid place-items-center">
                 <div className="grid size-20 place-items-center rounded-full bg-primary/20 ring-2 ring-primary/40 shadow-glow">

@@ -97,14 +97,14 @@ function UploadPage() {
 
   const handleSubmit = () => {
     if (!file) {
-      alert("Please select or drop a video file first.");
+      alert("Please select or drop a video or audio file first.");
       return;
     }
 
     const formData = new FormData();
     formData.append("file", file);
     formData.append("title", title);
-    formData.append("description", description || `[${category}] Video`);
+    formData.append("description", description || `[${category}] Media`);
     formData.append("category", category);
     formData.append("language", language);
     formData.append("request_transcript", requestTranscript.toString());
@@ -115,7 +115,7 @@ function UploadPage() {
   };
 
   return (
-    <AppShell title="Upload video" subtitle="Drop a file, paste a link, or select from your device. Any length, up to 4K.">
+    <AppShell title="Upload media" subtitle="Drop a file, paste a link, or select from your device. Any length, up to 4K.">
       <div className="grid grid-cols-1 gap-6 lg:grid-cols-[1.4fr_1fr]">
         <div className="space-y-6">
           {/* Dropzone */}
@@ -133,7 +133,7 @@ function UploadPage() {
             <input
               ref={fileInputRef}
               type="file"
-              accept=".mp4,.mkv,.mov,.avi"
+              accept="video/mp4, audio/mpeg, audio/mp3, .mp4, .mp3, .mkv, .mov, .avi"
               className="sr-only"
               onChange={handleFileChange}
             />
@@ -141,12 +141,12 @@ function UploadPage() {
               <UploadCloud className="size-7 text-primary" />
             </div>
             <div className="mt-4 font-display text-lg font-semibold">
-              {file ? file.name : "Drop your video here"}
+              {file ? file.name : "Drop your video or audio here"}
             </div>
             <p className="mt-1 max-w-xs text-sm text-muted-foreground">
               {file
                 ? `${(file.size / (1024 * 1024)).toFixed(1)} MB selected.`
-                : "MP4, MOV, WEBM, MKV up to 5GB. Or click to browse files."}
+                : "MP4, MP3, MOV, WEBM, MKV up to 5GB. Or click to browse files."}
             </p>
             <button
               type="button"
@@ -193,7 +193,7 @@ function UploadPage() {
         <Panel className="p-6">
           <div className="mb-4 flex items-center gap-2">
             <Sparkles className="size-4 text-primary" />
-            <h3 className="font-display text-base font-semibold">Video details</h3>
+            <h3 className="font-display text-base font-semibold">Media details</h3>
           </div>
           <div className="space-y-4">
             <Field label="Title">
