@@ -15,8 +15,56 @@ function LoginPage() {
   return <AuthLayout mode="login" />;
 }
 
+import { useState } from "react";
+import { apiClient } from "@/lib/api-client";
+
 export function AuthLayout({ mode }: { mode: "login" | "register" }) {
   const isLogin = mode === "login";
+
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [confirmPassword, setConfirmPassword] = useState("");
+  const [fullName, setFullName] = useState("");
+  const [role, setRole] = useState("learner");
+  const [loading, setLoading] = useState(false);
+  const [errorMsg, setErrorMsg] = useState("");
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setLoading(true);
+    setErrorMsg("");
+
+    if (!isLogin) {
+      if (password !== confirmPassword) {
+        setErrorMsg("Passwords do not match.");
+        setLoading(false);
+        return;
+      }
+    }
+
+    try {
+      if (isLogin) {
+        const res = await apiClient.post("/auth/login", { email, password });
+        localStorage.setItem("token", res.data.access_token);
+        localStorage.setItem("user_email", res.data.email);
+        localStorage.setItem("user_role", res.data.role);
+        window.location.href = "/app";
+      } else {
+        await apiClient.post("/auth/signup", {
+          email,
+          password,
+          role,
+        });
+        window.location.href = "/login";
+      }
+    } catch (err: any) {
+      const msg = err.response?.data?.detail || "An authentication error occurred.";
+      setErrorMsg(msg);
+    } finally {
+      setLoading(false);
+    }
+  };
+
   return (
     <div className="grid min-h-dvh grid-cols-1 bg-background lg:grid-cols-[1fr_1.1fr]">
       {/* Left panel — auth form */}
@@ -43,12 +91,20 @@ export function AuthLayout({ mode }: { mode: "login" | "register" }) {
             </p>
           </div>
 
-          <form className="space-y-4">
+          {errorMsg && (
+            <div className="mb-4 rounded-lg bg-destructive/10 border border-destructive/20 p-3 text-xs text-destructive">
+              {errorMsg}
+            </div>
+          )}
+
+          <form onSubmit={handleSubmit} className="space-y-4">
             {!isLogin && (
               <Field label="Full name">
                 <input
                   type="text"
                   placeholder="Alex Kim"
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
                   className="w-full rounded-lg border border-border bg-surface/60 px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
               </Field>
@@ -59,6 +115,9 @@ export function AuthLayout({ mode }: { mode: "login" | "register" }) {
                 <input
                   type="email"
                   placeholder="you@company.com"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
                   className="w-full rounded-lg border border-border bg-surface/60 py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
               </div>
@@ -69,6 +128,9 @@ export function AuthLayout({ mode }: { mode: "login" | "register" }) {
                 <input
                   type="password"
                   placeholder="••••••••"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
                   className="w-full rounded-lg border border-border bg-surface/60 py-2.5 pl-10 pr-4 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
               </div>
@@ -78,17 +140,24 @@ export function AuthLayout({ mode }: { mode: "login" | "register" }) {
                 <input
                   type="password"
                   placeholder="••••••••"
+                  value={confirmPassword}
+                  onChange={(e) => setConfirmPassword(e.target.value)}
+                  required
                   className="w-full rounded-lg border border-border bg-surface/60 px-4 py-2.5 text-sm text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
                 />
               </Field>
             )}
             {!isLogin && (
               <Field label="Your role">
-                <select className="w-full rounded-lg border border-border bg-surface/60 px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30">
-                  <option>Content Creator</option>
-                  <option>Educator</option>
-                  <option>Learner</option>
-                  <option>Administrator</option>
+                <select
+                  value={role}
+                  onChange={(e) => setRole(e.target.value)}
+                  className="w-full rounded-lg border border-border bg-surface/60 px-4 py-2.5 text-sm text-foreground focus:border-primary focus:outline-none focus:ring-2 focus:ring-primary/30"
+                >
+                  <option value="learner">Learner (Consume Content & Save History)</option>
+                  <option value="creator">Content Creator (Upload & Generate Analytics)</option>
+                  <option value="educator">Educator (Manage Lecture Materials & Students)</option>
+                  <option value="admin">Platform Administrator (System Controls)</option>
                 </select>
               </Field>
             )}
@@ -104,7 +173,7 @@ export function AuthLayout({ mode }: { mode: "login" | "register" }) {
               </div>
             ) : (
               <label className="flex items-start gap-2 text-xs text-muted-foreground">
-                <input type="checkbox" className="mt-0.5 size-4 rounded border-border bg-surface accent-primary" />
+                <input type="checkbox" required className="mt-0.5 size-4 rounded border-border bg-surface accent-primary" />
                 <span>
                   I agree to the{" "}
                   <a href="#" className="text-primary hover:underline">Terms</a> and{" "}
@@ -112,12 +181,13 @@ export function AuthLayout({ mode }: { mode: "login" | "register" }) {
                 </span>
               </label>
             )}
-            <Link
-              to="/app"
-              className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/20 transition-transform hover:scale-[1.01]"
+            <button
+              type="submit"
+              disabled={loading}
+              className="mt-2 flex w-full items-center justify-center gap-2 rounded-full bg-primary px-5 py-3 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/20 transition-transform hover:scale-[1.01] disabled:opacity-50"
             >
-              {isLogin ? "Sign in" : "Create account"} <ArrowRight className="size-4" />
-            </Link>
+              {loading ? "Processing..." : (isLogin ? "Sign in" : "Create account")} <ArrowRight className="size-4" />
+            </button>
           </form>
 
           <div className="my-6 flex items-center gap-3">

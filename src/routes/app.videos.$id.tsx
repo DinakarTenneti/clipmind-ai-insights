@@ -4,7 +4,7 @@ import { Play, FileText, Sparkles, Clock, Download, Share2, AlertCircle } from "
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { ErrorBoundary } from "@/components/error-boundary";
-import { useState } from "react";
+import { useState, useRef } from "react";
 
 export const Route = createFileRoute("/app/videos/$id")({
   head: () => ({ meta: [{ title: "Video — ClipMind AI" }] }),
@@ -69,10 +69,21 @@ function VideoDetailWrapper() {
     retry: false,
   });
 
+  const { data: moments = [], isLoading: momentsLoading, refetch: refetchMoments } = useQuery({
+    queryKey: ["video-moments", id],
+    queryFn: async () => {
+      const res = await apiClient.get(`/videos/${id}/moments`);
+      return res.data;
+    },
+    enabled: isCompleted,
+    retry: false,
+  });
+
   const handleRefetchAll = () => {
     refetchVideo();
     if (isCompleted) {
       refetchTranscript();
+      refetchMoments();
     }
   };
 
@@ -97,6 +108,7 @@ function VideoDetailWrapper() {
           video={video}
           transcript={transcript}
           summary={summary}
+          moments={moments}
           isLoading={videoLoading}
           error={videoError}
           refetchTranscript={refetchTranscript}
@@ -112,6 +124,7 @@ interface VideoDetailInnerProps {
   video: any;
   transcript: any;
   summary: any;
+  moments: any[];
   isLoading: boolean;
   error: any;
   refetchTranscript: () => void;
@@ -123,6 +136,7 @@ function VideoDetailInner({
   video,
   transcript,
   summary,
+  moments,
   isLoading,
   error,
   refetchTranscript,
@@ -175,26 +189,53 @@ function VideoDetailInner({
     );
   }
 
+  const videoRef = useRef<HTMLVideoElement>(null);
+
+  const formatTime = (secs: number) => {
+    const mins = Math.floor(secs / 60);
+    const s = Math.floor(secs % 60);
+    return `${mins.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
+  };
+
+  const handleJump = (secs: number) => {
+    if (videoRef.current) {
+      videoRef.current.currentTime = secs;
+      videoRef.current.play().catch(() => {});
+    }
+  };
+
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_1fr] animate-fade-in">
       <div className="space-y-6">
         {/* Player */}
         <Panel className="overflow-hidden">
-          <div className="relative grid aspect-video place-items-center bg-background">
-            <div className="grid size-20 place-items-center rounded-full bg-primary/20 ring-2 ring-primary/40 shadow-glow">
-              <Play className="size-8 fill-primary text-primary" />
-            </div>
+          <div className="relative aspect-video bg-background">
+            {video?.video_url ? (
+              <video
+                ref={videoRef}
+                src={video.video_url.startsWith("http") ? video.video_url : `http://127.0.0.1:8000${video.video_url}`}
+                controls
+                className="w-full h-full object-contain"
+              />
+            ) : (
+              <div className="relative w-full h-full grid place-items-center">
+                <div className="grid size-20 place-items-center rounded-full bg-primary/20 ring-2 ring-primary/40 shadow-glow">
+                  <Play className="size-8 fill-primary text-primary" />
+                </div>
+              </div>
+            )}
           </div>
           {/* Timeline with markers */}
           <div className="border-t border-border p-4">
             <div className="relative h-2 rounded-full bg-background">
               <div className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-primary" />
-              {defaultMoments.map((m, i) => (
-                <div
-                  key={i}
-                  className={"absolute top-1/2 size-3 -translate-y-1/2 rounded-full ring-2 ring-background " + (m.primary ? "bg-primary" : "bg-muted-foreground")}
-                  style={{ left: `${(i + 1) * 20}%` }}
-                  title={`${m.t} — ${m.label}`}
+              {moments.map((m: any, i: number) => (
+                <button
+                  key={m.id || i}
+                  onClick={() => handleJump(m.timestamp)}
+                  className="absolute top-1/2 size-3 -translate-y-1/2 rounded-full ring-2 ring-background bg-primary hover:bg-primary-light transition-colors"
+                  style={{ left: `${video.duration_seconds ? (m.timestamp / video.duration_seconds) * 100 : 0}%` }}
+                  title={`${formatTime(m.timestamp)} — ${m.title}`}
                 />
               ))}
             </div>
@@ -277,18 +318,21 @@ function VideoDetailInner({
 
         {/* Key moments */}
         <Panel>
-          <PanelHeader title="Key moments" action={<span className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">{defaultMoments.length} found</span>} />
+          <PanelHeader title="Key moments" action={<span className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">{moments.length} found</span>} />
           <ul className="divide-y divide-border/60">
-            {defaultMoments.map((m, i) => (
-              <li key={i} className="flex items-center gap-3 px-5 py-3 hover:bg-surface/60">
+            {moments.map((m: any, i: number) => (
+              <li key={m.id || i} className="flex items-center gap-3 px-5 py-3 hover:bg-surface/60">
                 <Clock className="size-4 text-primary" />
                 <div className="flex-1 min-w-0">
-                  <div className="truncate text-sm font-medium text-foreground">{m.label}</div>
+                  <div className="truncate text-sm font-medium text-foreground">{m.title}</div>
                   <div className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
-                    {m.t} • score {m.score}
+                    {formatTime(m.timestamp)} • score {Math.round(m.importance_score * 100)}
                   </div>
                 </div>
-                <button className="rounded-full border border-border bg-background px-3 py-1 text-xs text-primary hover:bg-primary/10">
+                <button
+                  onClick={() => handleJump(m.timestamp)}
+                  className="rounded-full border border-border bg-background px-3 py-1 text-xs text-primary hover:bg-primary/10"
+                >
                   Jump
                 </button>
               </li>
