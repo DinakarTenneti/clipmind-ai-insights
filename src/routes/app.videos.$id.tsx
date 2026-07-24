@@ -72,8 +72,14 @@ function VideoDetailWrapper() {
   const { data: moments = [], isLoading: momentsLoading, refetch: refetchMoments } = useQuery({
     queryKey: ["video-moments", id],
     queryFn: async () => {
-      const res = await apiClient.get(`/videos/${id}/moments`);
-      return res.data;
+      try {
+        const res = await apiClient.get(`/videos/${id}/key-moments`);
+        if (Array.isArray(res.data) && res.data.length > 0) {
+          return res.data;
+        }
+      } catch (err) {}
+      const fallbackRes = await apiClient.get(`/videos/${id}/moments`);
+      return fallbackRes.data;
     },
     enabled: isCompleted,
     retry: false,
@@ -87,19 +93,36 @@ function VideoDetailWrapper() {
     }
   };
 
+  const handleExport = (format: string = "txt") => {
+    const downloadUrl = `http://127.0.0.1:8000/api/v1/videos/${id}/export?format=${format}`;
+    window.open(downloadUrl, "_blank");
+  };
+
   return (
     <AppShell
       title={video?.title || "Video Details"}
       subtitle={video ? `Video #${id} • Status: ${video.status}` : "Retrieving video tracking record..."}
       actions={
-        <>
-          <button className="inline-flex items-center gap-2 rounded-full border border-border bg-surface/50 px-4 py-2 text-sm font-medium hover:bg-surface">
-            <Share2 className="size-4" /> Share
+        <div className="flex items-center gap-2">
+          <button
+            onClick={() => handleExport("txt")}
+            className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/20 hover:bg-primary/90"
+          >
+            <Download className="size-4" /> Export TXT
           </button>
-          <button className="inline-flex items-center gap-2 rounded-full bg-primary px-4 py-2 text-sm font-semibold text-primary-foreground shadow-lg shadow-primary/20">
-            <Download className="size-4" /> Export
+          <button
+            onClick={() => handleExport("md")}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-2 text-xs font-semibold text-foreground hover:bg-surface/80"
+          >
+            .MD
           </button>
-        </>
+          <button
+            onClick={() => handleExport("json")}
+            className="inline-flex items-center gap-1 rounded-full border border-border bg-surface px-3 py-2 text-xs font-semibold text-foreground hover:bg-surface/80"
+          >
+            .JSON
+          </button>
+        </div>
       }
     >
       <ErrorBoundary onRetry={handleRefetchAll}>
@@ -347,23 +370,40 @@ function VideoDetailInner({
         <Panel>
           <PanelHeader title="Key moments" action={<span className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">{moments.length} found</span>} />
           <ul className="divide-y divide-border/60">
-            {moments.map((m: any, i: number) => (
-              <li key={m.id || i} className="flex items-center gap-3 px-5 py-3 hover:bg-surface/60">
-                <Clock className="size-4 text-primary" />
-                <div className="flex-1 min-w-0">
-                  <div className="truncate text-sm font-medium text-foreground">{m.title}</div>
-                  <div className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
-                    {formatTime(m.timestamp)} • score {Math.round(m.importance_score * 100)}
+            {moments.map((m: any, i: number) => {
+              const secs = typeof m.timestamp_seconds === "number"
+                ? m.timestamp_seconds
+                : (typeof m.timestamp === "number" ? m.timestamp : 0);
+              const timeDisplay = typeof m.timestamp === "string" ? m.timestamp : formatTime(secs);
+              const scoreVal = typeof m.importance_score === "number"
+                ? (m.importance_score <= 1.0 ? Math.round(m.importance_score * 100) : Math.round(m.importance_score))
+                : 85;
+
+              return (
+                <li key={m.id || i} className="flex flex-col gap-1.5 px-5 py-3 hover:bg-surface/60 transition-colors">
+                  <div className="flex items-center gap-3">
+                    <Clock className="size-4 text-primary shrink-0" />
+                    <div className="flex-1 min-w-0">
+                      <div className="truncate text-sm font-semibold text-foreground">{m.title}</div>
+                      <div className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
+                        {timeDisplay} • Score {scoreVal}/100
+                      </div>
+                    </div>
+                    <button
+                      onClick={() => handleJump(secs)}
+                      className="rounded-full border border-border bg-background px-3 py-1 text-xs font-semibold text-primary hover:bg-primary/10 transition-colors"
+                    >
+                      Jump
+                    </button>
                   </div>
-                </div>
-                <button
-                  onClick={() => handleJump(m.timestamp)}
-                  className="rounded-full border border-border bg-background px-3 py-1 text-xs text-primary hover:bg-primary/10"
-                >
-                  Jump
-                </button>
-              </li>
-            ))}
+                  {(m.summary_text || m.description) ? (
+                    <p className="text-xs text-muted-foreground pl-7 line-clamp-2 leading-relaxed">
+                      {m.summary_text || m.description}
+                    </p>
+                  ) : null}
+                </li>
+              );
+            })}
           </ul>
         </Panel>
       </div>

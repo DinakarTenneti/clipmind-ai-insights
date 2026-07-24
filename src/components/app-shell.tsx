@@ -1,5 +1,6 @@
-import { Link, useRouterState } from "@tanstack/react-router";
-import type { ReactNode } from "react";
+import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
+import { useState, useEffect, useRef, ReactNode } from "react";
+import { apiClient } from "@/lib/api-client";
 import {
   LayoutDashboard,
   Upload,
@@ -16,7 +17,10 @@ import {
   Search,
   LogOut,
   User,
+  Video,
+  X,
 } from "lucide-react";
+
 
 const primaryNav = [
   { to: "/app", label: "Dashboard", icon: LayoutDashboard, exact: true },
@@ -104,6 +108,53 @@ export function AppShell({
   actions?: ReactNode;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
+  const navigate = useNavigate();
+
+  const [searchQuery, setSearchQuery] = useState("");
+  const [searchResults, setSearchResults] = useState<any[]>([]);
+  const [isSearching, setIsSearching] = useState(false);
+  const [showDropdown, setShowDropdown] = useState(false);
+  const searchContainerRef = useRef<HTMLDivElement>(null);
+
+  useEffect(() => {
+    if (!searchQuery.trim()) {
+      setSearchResults([]);
+      setIsSearching(false);
+      setShowDropdown(false);
+      return;
+    }
+
+    const timer = setTimeout(async () => {
+      setIsSearching(true);
+      try {
+        const res = await apiClient.get(`/search?q=${encodeURIComponent(searchQuery.trim())}`);
+        setSearchResults(res.data.results || []);
+        setShowDropdown(true);
+      } catch (err) {
+        setSearchResults([]);
+      } finally {
+        setIsSearching(false);
+      }
+    }, 300);
+
+    return () => clearTimeout(timer);
+  }, [searchQuery]);
+
+  useEffect(() => {
+    const handleClickOutside = (e: MouseEvent) => {
+      if (searchContainerRef.current && !searchContainerRef.current.contains(e.target as Node)) {
+        setShowDropdown(false);
+      }
+    };
+    document.addEventListener("mousedown", handleClickOutside);
+    return () => document.removeEventListener("mousedown", handleClickOutside);
+  }, []);
+
+  const handleResultClick = (video_id: string) => {
+    setShowDropdown(false);
+    setSearchQuery("");
+    navigate({ to: `/app/videos/${video_id}` as any });
+  };
 
   return (
     <div className="flex min-h-dvh bg-background text-foreground">
@@ -146,16 +197,73 @@ export function AppShell({
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Top bar */}
         <header className="sticky top-0 z-30 flex h-16 items-center gap-4 border-b border-border bg-background/80 px-4 backdrop-blur-md md:px-8">
-          <div className="hidden max-w-md flex-1 items-center gap-3 rounded-lg border border-border bg-surface/60 px-3 py-2 text-sm md:flex">
-            <Search className="size-4 text-muted-foreground" />
-            <input
-              type="search"
-              placeholder="Search videos, transcripts, moments…"
-              className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
-            />
-            <kbd className="hidden rounded border border-border bg-background px-1.5 py-0.5 font-mono-tech text-[10px] text-muted-foreground md:inline">
-              ⌘K
-            </kbd>
+          <div ref={searchContainerRef} className="relative hidden max-w-md flex-1 md:block">
+            <div className="flex items-center gap-3 rounded-lg border border-border bg-surface/60 px-3 py-2 text-sm focus-within:ring-1 focus-within:ring-primary">
+              <Search className="size-4 text-muted-foreground shrink-0" />
+              <input
+                type="search"
+                value={searchQuery}
+                onChange={(e) => setSearchQuery(e.target.value)}
+                onFocus={() => searchQuery.trim() && setShowDropdown(true)}
+                placeholder="Search videos, transcripts, moments…"
+                className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
+              />
+              {searchQuery ? (
+                <button onClick={() => setSearchQuery("")} className="text-muted-foreground hover:text-foreground">
+                  <X className="size-4" />
+                </button>
+              ) : (
+                <kbd className="hidden rounded border border-border bg-background px-1.5 py-0.5 font-mono-tech text-[10px] text-muted-foreground md:inline">
+                  ⌘K
+                </kbd>
+              )}
+            </div>
+
+            {/* Dropdown Modal overlay */}
+            {showDropdown && (
+              <div className="absolute left-0 right-0 top-full mt-2 max-h-96 overflow-y-auto rounded-xl border border-border bg-surface/95 p-2 shadow-2xl backdrop-blur-xl z-50 animate-fade-in">
+                {isSearching ? (
+                  <div className="p-4 text-center text-xs text-muted-foreground animate-pulse">
+                    Searching transcripts and moments...
+                  </div>
+                ) : searchResults.length === 0 ? (
+                  <div className="p-4 text-center text-xs text-muted-foreground">
+                    No matching results found for "{searchQuery}".
+                  </div>
+                ) : (
+                  <div className="divide-y divide-border/50">
+                    {searchResults.map((item: any, idx: number) => (
+                      <button
+                        key={idx}
+                        onClick={() => handleResultClick(item.video_id)}
+                        className="w-full text-left p-3 hover:bg-primary/10 rounded-lg transition-colors flex items-start gap-3 group"
+                      >
+                        {item.type === "video" ? (
+                          <Video className="size-4 text-primary shrink-0 mt-0.5" />
+                        ) : item.type === "key_moment" ? (
+                          <Clock className="size-4 text-primary shrink-0 mt-0.5" />
+                        ) : (
+                          <FileText className="size-4 text-primary shrink-0 mt-0.5" />
+                        )}
+                        <div className="min-w-0 flex-1">
+                          <div className="flex items-center justify-between gap-2">
+                            <span className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors truncate">
+                              {item.video_title}
+                            </span>
+                            <span className="font-mono-tech text-[10px] uppercase text-primary font-bold shrink-0">
+                              {item.timestamp}
+                            </span>
+                          </div>
+                          <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5">
+                            {item.match_text}
+                          </p>
+                        </div>
+                      </button>
+                    ))}
+                  </div>
+                )}
+              </div>
+            )}
           </div>
           <div className="ml-auto flex items-center gap-3">
             <button
