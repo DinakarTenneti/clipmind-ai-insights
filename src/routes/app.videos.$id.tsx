@@ -1,15 +1,38 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { AppShell, Panel, PanelHeader, AiBadge } from "@/components/app-shell";
-import { Play, FileText, Sparkles, Clock, Download, Share2, AlertCircle } from "lucide-react";
+import { Play, FileText, Sparkles, Clock, Download, Share2, AlertCircle, Search, X } from "lucide-react";
 import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { ErrorBoundary } from "@/components/error-boundary";
-import { useState, useRef } from "react";
+import { useState, useRef, useEffect } from "react";
 
 export const Route = createFileRoute("/app/videos/$id")({
   head: () => ({ meta: [{ title: "Video — ClipMind AI" }] }),
   component: VideoDetailWrapper,
 });
+
+function HighlightText({ text, query }: { text?: string; query: string }) {
+  if (!text) return null;
+  if (!query.trim()) return <>{text}</>;
+
+  const safeQuery = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+  const regex = new RegExp(`(${safeQuery})`, "gi");
+  const parts = text.split(regex);
+
+  return (
+    <>
+      {parts.map((part, index) =>
+        part.toLowerCase() === query.toLowerCase() ? (
+          <mark key={index} className="bg-yellow-400 text-black px-1 rounded font-semibold">
+            {part}
+          </mark>
+        ) : (
+          part
+        )
+      )}
+    </>
+  );
+}
 
 const defaultMoments = [
   { t: "00:42", label: "Introduction", score: 78 },
@@ -213,9 +236,57 @@ function VideoDetailInner({
   }
 
   const videoRef = useRef<HTMLVideoElement>(null);
+  const [currentTime, setCurrentTime] = useState<number>(0);
+  const [duration, setDuration] = useState<number>(0);
+  const [searchQuery, setSearchQuery] = useState<string>("");
+  const transcriptRowRefs = useRef<{ [key: number]: HTMLDivElement | null }>({});
+
   const isAudio = video?.video_url?.toLowerCase().split("?")[0].endsWith(".mp3");
 
+  useEffect(() => {
+    if (video?.duration_seconds) {
+      setDuration(video.duration_seconds);
+    }
+  }, [video?.duration_seconds]);
+
+  useEffect(() => {
+    if (!searchQuery.trim() || !transcript?.segments) return;
+    const lowerQ = searchQuery.toLowerCase().trim();
+    const matchIdx = transcript.segments.findIndex(
+      (s: any) =>
+        s.text?.toLowerCase().includes(lowerQ) ||
+        s.speaker?.toLowerCase().includes(lowerQ)
+    );
+    if (matchIdx !== -1 && transcriptRowRefs.current[matchIdx]) {
+      transcriptRowRefs.current[matchIdx]?.scrollIntoView({
+        behavior: "smooth",
+        block: "center",
+      });
+    }
+  }, [searchQuery, transcript?.segments]);
+
+  const handleTimeUpdate = () => {
+    if (videoRef.current) {
+      setCurrentTime(videoRef.current.currentTime);
+    }
+  };
+
+  const handleLoadedMetadata = () => {
+    if (videoRef.current) {
+      setDuration(videoRef.current.duration || video?.duration_seconds || 0);
+    }
+  };
+
+  const handleSeek = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const newTime = parseFloat(e.target.value);
+    if (videoRef.current) {
+      videoRef.current.currentTime = newTime;
+      setCurrentTime(newTime);
+    }
+  };
+
   const formatTime = (secs: number) => {
+    if (!secs || isNaN(secs)) return "00:00";
     const mins = Math.floor(secs / 60);
     const s = Math.floor(secs % 60);
     return `${mins.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
@@ -224,9 +295,13 @@ function VideoDetailInner({
   const handleJump = (secs: number) => {
     if (videoRef.current) {
       videoRef.current.currentTime = secs;
+      setCurrentTime(secs);
       videoRef.current.play().catch(() => {});
     }
   };
+
+  const totalDuration = duration || video?.duration_seconds || 0;
+  const progressPercent = totalDuration > 0 ? Math.min(100, Math.max(0, (currentTime / totalDuration) * 100)) : 0;
 
   return (
     <div className="grid grid-cols-1 gap-6 xl:grid-cols-[1.6fr_1fr] animate-fade-in">
@@ -237,7 +312,6 @@ function VideoDetailInner({
             {video?.video_url ? (
               isAudio ? (
                 <div className="w-full h-full flex flex-col items-center justify-center bg-surface/20 p-8 border border-border/40 rounded-t-2xl">
-                  {/* Premium animated waveform mockup */}
                   <div className="flex items-center gap-1.5 h-16 mb-6">
                     {[30, 45, 60, 25, 75, 45, 90, 50, 30, 60, 40, 70, 85, 30, 45, 60, 20].map((h, i) => (
                       <div
@@ -255,6 +329,8 @@ function VideoDetailInner({
                     ref={videoRef as any}
                     src={video.video_url.startsWith("http") ? video.video_url : `http://127.0.0.1:8000${video.video_url}`}
                     controls
+                    onTimeUpdate={handleTimeUpdate}
+                    onLoadedMetadata={handleLoadedMetadata}
                     className="w-full max-w-md"
                   />
                   <span className="mt-4 text-xs text-muted-foreground font-mono-tech uppercase tracking-widest">Audio Track Active</span>
@@ -264,6 +340,8 @@ function VideoDetailInner({
                   ref={videoRef}
                   src={video.video_url.startsWith("http") ? video.video_url : `http://127.0.0.1:8000${video.video_url}`}
                   controls
+                  onTimeUpdate={handleTimeUpdate}
+                  onLoadedMetadata={handleLoadedMetadata}
                   className="w-full h-full object-contain"
                 />
               )
@@ -277,21 +355,35 @@ function VideoDetailInner({
           </div>
           {/* Timeline with markers */}
           <div className="border-t border-border p-4">
-            <div className="relative h-2 rounded-full bg-background">
-              <div className="absolute inset-y-0 left-0 w-1/3 rounded-full bg-primary" />
+            <div className="relative flex items-center h-4 group cursor-pointer">
+              <div className="absolute inset-x-0 h-2 rounded-full bg-background overflow-hidden">
+                <div
+                  className="h-full bg-primary transition-all duration-75 ease-out rounded-full"
+                  style={{ width: `${progressPercent}%` }}
+                />
+              </div>
               {moments.map((m: any, i: number) => (
                 <button
                   key={m.id || i}
                   onClick={() => handleJump(m.timestamp)}
-                  className="absolute top-1/2 size-3 -translate-y-1/2 rounded-full ring-2 ring-background bg-primary hover:bg-primary-light transition-colors"
-                  style={{ left: `${video.duration_seconds ? (m.timestamp / video.duration_seconds) * 100 : 0}%` }}
+                  className="absolute z-10 top-1/2 size-3 -translate-y-1/2 rounded-full ring-2 ring-background bg-primary hover:bg-primary-light transition-colors shadow-sm"
+                  style={{ left: `${totalDuration ? (m.timestamp / totalDuration) * 100 : 0}%` }}
                   title={`${formatTime(m.timestamp)} — ${m.title}`}
                 />
               ))}
+              <input
+                type="range"
+                min={0}
+                max={totalDuration || 100}
+                step="0.1"
+                value={currentTime}
+                onChange={handleSeek}
+                className="absolute inset-0 w-full h-full opacity-0 cursor-pointer z-20"
+              />
             </div>
             <div className="mt-2 flex justify-between font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
-              <span className="text-primary">00:00</span>
-              <span>{video.duration_seconds ? `${Math.floor(video.duration_seconds / 60)}m` : "Processing..."}</span>
+              <span className="text-primary">{formatTime(currentTime)}</span>
+              <span>{totalDuration ? formatTime(totalDuration) : "Processing..."}</span>
             </div>
           </div>
         </Panel>
@@ -301,9 +393,29 @@ function VideoDetailInner({
           <PanelHeader
             title="Transcript timeline"
             action={
-              <span className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
-                {transcript?.segments?.length || 0} segments
-              </span>
+              <div className="flex items-center gap-3">
+                <div className="relative flex items-center">
+                  <Search className="pointer-events-none absolute left-2.5 size-3.5 text-muted-foreground" />
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search transcript..."
+                    className="w-44 rounded-full border border-border bg-surface/80 py-1 pl-8 pr-7 text-xs text-foreground placeholder:text-muted-foreground focus:border-primary focus:outline-none focus:ring-1 focus:ring-primary"
+                  />
+                  {searchQuery && (
+                    <button
+                      onClick={() => setSearchQuery("")}
+                      className="absolute right-2 text-muted-foreground hover:text-foreground"
+                    >
+                      <X className="size-3" />
+                    </button>
+                  )}
+                </div>
+                <span className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
+                  {transcript?.segments?.length || 0} segments
+                </span>
+              </div>
             }
           />
           {!transcript || !transcript.segments ? (
@@ -313,12 +425,16 @@ function VideoDetailInner({
           ) : (
             <div className="divide-y divide-border/60 max-h-[500px] overflow-y-auto">
               {transcript.segments.map((segment: any, idx: number) => (
-                <TranscriptRow
-                  key={segment.id ?? idx}
-                  segment={segment}
-                  videoId={id}
-                  onUpdateSuccess={refetchTranscript}
-                />
+                <div key={segment.id ?? idx} ref={(el) => { transcriptRowRefs.current[idx] = el; }}>
+                  <TranscriptRow
+                    segment={segment}
+                    videoId={id}
+                    searchQuery={searchQuery}
+                    currentTime={currentTime}
+                    onJumpTo={handleJump}
+                    onUpdateSuccess={refetchTranscript}
+                  />
+                </div>
               ))}
             </div>
           )}
@@ -338,7 +454,7 @@ function VideoDetailInner({
           {summary ? (
             <div className="space-y-4">
               <p className="text-sm leading-relaxed text-muted-foreground">
-                {summary.short_abstract}
+                <HighlightText text={summary.short_abstract} query={searchQuery} />
               </p>
               <div className="mt-4 border-t border-border pt-4">
                 <div className="mb-2 font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
@@ -347,7 +463,10 @@ function VideoDetailInner({
                 <ul className="space-y-2 text-sm">
                   {summary.bullet_takeaways?.map((k: string, idx: number) => (
                     <li key={idx} className="flex gap-2 text-foreground">
-                      <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" /> {k}
+                      <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
+                      <span>
+                        <HighlightText text={k} query={searchQuery} />
+                      </span>
                     </li>
                   ))}
                 </ul>
@@ -357,7 +476,7 @@ function VideoDetailInner({
                   Comprehensive Synthesis
                 </div>
                 <p className="text-sm leading-relaxed text-muted-foreground">
-                  {summary.comprehensive_synthesis}
+                  <HighlightText text={summary.comprehensive_synthesis} query={searchQuery} />
                 </p>
               </div>
             </div>
@@ -384,7 +503,9 @@ function VideoDetailInner({
                   <div className="flex items-center gap-3">
                     <Clock className="size-4 text-primary shrink-0" />
                     <div className="flex-1 min-w-0">
-                      <div className="truncate text-sm font-semibold text-foreground">{m.title}</div>
+                      <div className="truncate text-sm font-semibold text-foreground">
+                        <HighlightText text={m.title} query={searchQuery} />
+                      </div>
                       <div className="font-mono-tech text-[10px] uppercase tracking-widest text-muted-foreground">
                         {timeDisplay} • Score {scoreVal}/100
                       </div>
@@ -398,7 +519,7 @@ function VideoDetailInner({
                   </div>
                   {(m.summary_text || m.description) ? (
                     <p className="text-xs text-muted-foreground pl-7 line-clamp-2 leading-relaxed">
-                      {m.summary_text || m.description}
+                      <HighlightText text={m.summary_text || m.description} query={searchQuery} />
                     </p>
                   ) : null}
                 </li>
@@ -414,10 +535,16 @@ function VideoDetailInner({
 function TranscriptRow({
   segment,
   videoId,
+  searchQuery,
+  currentTime,
+  onJumpTo,
   onUpdateSuccess,
 }: {
   segment: any;
   videoId: string;
+  searchQuery: string;
+  currentTime: number;
+  onJumpTo: (secs: number) => void;
   onUpdateSuccess: () => void;
 }) {
   const [isEditing, setIsEditing] = useState(false);
@@ -446,17 +573,31 @@ function TranscriptRow({
     return `${mins.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
   };
 
+  const isActive = currentTime >= segment.start && (segment.end ? currentTime <= segment.end : currentTime <= segment.start + 5);
+  const isMatched = Boolean(searchQuery.trim() && segment.text?.toLowerCase().includes(searchQuery.toLowerCase().trim()));
+
   return (
-    <div className="grid grid-cols-[7rem_1fr] gap-4 px-5 py-3 items-start group/row">
+    <div
+      onClick={() => !isEditing && onJumpTo(segment.start)}
+      className={`grid grid-cols-[7rem_1fr] gap-4 px-5 py-3 items-start group/row cursor-pointer transition-colors ${
+        isActive
+          ? "bg-primary/10 border-l-4 border-primary"
+          : isMatched
+          ? "bg-yellow-400/10 border-l-2 border-yellow-400"
+          : "hover:bg-surface/60"
+      }`}
+    >
       <div>
-        <div className="text-sm font-semibold text-foreground">{segment.speaker || "Speaker"}</div>
-        <div className="font-mono-tech text-[10px] uppercase tracking-widest text-primary font-bold">
+        <div className="text-sm font-semibold text-foreground">
+          <HighlightText text={segment.speaker || "Speaker"} query={searchQuery} />
+        </div>
+        <div className="font-mono-tech text-[10px] uppercase tracking-widest text-primary font-bold hover:underline">
           {formatTime(segment.start)}
         </div>
       </div>
       <div className="flex items-start justify-between gap-4 w-full">
         {isEditing ? (
-          <div className="flex-1 flex gap-2">
+          <div className="flex-1 flex gap-2" onClick={(e) => e.stopPropagation()}>
             <input
               value={text}
               onChange={(e) => setText(e.target.value)}
@@ -481,9 +622,14 @@ function TranscriptRow({
           </div>
         ) : (
           <>
-            <p className="text-sm text-muted-foreground leading-relaxed flex-1">{segment.text}</p>
+            <p className="text-sm text-muted-foreground leading-relaxed flex-1">
+              <HighlightText text={segment.text} query={searchQuery} />
+            </p>
             <button
-              onClick={() => setIsEditing(true)}
+              onClick={(e) => {
+                e.stopPropagation();
+                setIsEditing(true);
+              }}
               className="opacity-0 group-hover/row:opacity-100 rounded-full border border-border bg-surface px-2.5 py-1 text-[10px] font-medium text-primary hover:bg-primary/10 transition-opacity whitespace-nowrap"
             >
               Edit
