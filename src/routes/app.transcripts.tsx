@@ -1,10 +1,11 @@
-import { createFileRoute } from "@tanstack/react-router";
+import { createFileRoute, useNavigate } from "@tanstack/react-router";
 import { AppShell, Panel } from "@/components/app-shell";
 import { Search, Copy, Download, AlertCircle, Cpu } from "lucide-react";
 import { useQuery } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { useEffect, useState } from "react";
+import { HighlightText } from "@/components/highlight-text";
 import { z } from "zod";
 
 const transcriptSearchSchema = z.object({
@@ -99,10 +100,14 @@ function TranscriptPage() {
 
   const highlightTerms = searchQuery ? [searchQuery] : ["chain rule", "backpropagation", "gradient"];
 
+  const navigate = useNavigate();
+
   return (
     <AppShell
       title="Transcript"
       subtitle={transcriptData ? `Model Engine: ${transcriptData.whisper_model || "Whisper"}` : "Transcription Timeline Workspace"}
+      searchQuery={searchQuery}
+      onSearchQueryChange={setSearchQuery}
       actions={
         <>
           <button className="inline-flex items-center gap-2 rounded-full border border-border bg-surface/50 px-4 py-2 text-sm font-medium hover:bg-surface">
@@ -163,15 +168,26 @@ function TranscriptPage() {
                 </div>
               ) : (
                 filteredSegments.map((r: any, i: number) => (
-                  <div key={i} className="grid grid-cols-[8rem_1fr] gap-4 px-5 py-4 hover:bg-surface/60 transition-colors">
+                  <div
+                    key={i}
+                    onClick={() =>
+                      navigate({
+                        to: `/app/videos/${activeVideoId}` as any,
+                        search: { t: r.start, q: searchQuery.trim() } as any,
+                      })
+                    }
+                    className="grid grid-cols-[8rem_1fr] gap-4 px-5 py-4 hover:bg-surface/60 cursor-pointer transition-colors group"
+                  >
                     <div>
-                      <div className="text-sm font-semibold text-foreground">{r.speaker || `Speaker ${r.id}`}</div>
+                      <div className="text-sm font-semibold text-foreground">
+                        <HighlightText text={r.speaker || `Speaker ${r.id}`} query={searchQuery} />
+                      </div>
                       <button className="font-mono-tech text-[10px] uppercase tracking-widest text-primary hover:underline">
                         {formatTime(r.start)} - {formatTime(r.end)}
                       </button>
                     </div>
                     <p className="text-sm leading-relaxed text-muted-foreground">
-                      {highlight(r.text, highlightTerms)}
+                      <HighlightText text={r.text} query={searchQuery} />
                     </p>
                   </div>
                 ))

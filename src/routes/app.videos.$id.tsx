@@ -5,34 +5,19 @@ import { useQuery, useMutation } from "@tanstack/react-query";
 import { apiClient } from "@/lib/api-client";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { useState, useRef, useEffect } from "react";
+import { HighlightText } from "@/components/highlight-text";
+import { z } from "zod";
+
+const videoSearchSchema = z.object({
+  t: z.coerce.number().optional(),
+  q: z.string().optional(),
+});
 
 export const Route = createFileRoute("/app/videos/$id")({
+  validateSearch: (search) => videoSearchSchema.parse(search),
   head: () => ({ meta: [{ title: "Video — ClipMind AI" }] }),
   component: VideoDetailWrapper,
 });
-
-function HighlightText({ text, query }: { text?: string; query: string }) {
-  if (!text) return null;
-  if (!query.trim()) return <>{text}</>;
-
-  const safeQuery = query.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
-  const regex = new RegExp(`(${safeQuery})`, "gi");
-  const parts = text.split(regex);
-
-  return (
-    <>
-      {parts.map((part, index) =>
-        part.toLowerCase() === query.toLowerCase() ? (
-          <mark key={index} className="bg-yellow-400 text-black px-1 rounded font-semibold">
-            {part}
-          </mark>
-        ) : (
-          part
-        )
-      )}
-    </>
-  );
-}
 
 const defaultMoments = [
   { t: "00:42", label: "Introduction", score: 78 },
@@ -61,6 +46,25 @@ function VideoDetailSkeleton() {
 
 function VideoDetailWrapper() {
   const { id } = Route.useParams();
+  const searchParams = Route.useSearch();
+  const [searchQuery, setSearchQuery] = useState<string>(searchParams.q || "");
+  const [jumpTimestamp, setJumpTimestamp] = useState<number | undefined>(searchParams.t);
+
+  useEffect(() => {
+    if (searchParams.q !== undefined) {
+      setSearchQuery(searchParams.q);
+    }
+  }, [searchParams.q]);
+
+  useEffect(() => {
+    if (searchParams.t !== undefined) {
+      setJumpTimestamp(searchParams.t);
+    }
+  }, [searchParams.t]);
+
+  const handleJumpToTimestamp = (seconds: number) => {
+    setJumpTimestamp(seconds);
+  };
 
   const { data: video, isLoading: videoLoading, error: videoError, refetch: refetchVideo } = useQuery({
     queryKey: ["video-detail", id],
@@ -125,6 +129,9 @@ function VideoDetailWrapper() {
     <AppShell
       title={video?.title || "Video Details"}
       subtitle={video ? `Video #${id} • Status: ${video.status}` : "Retrieving video tracking record..."}
+      searchQuery={searchQuery}
+      onSearchQueryChange={setSearchQuery}
+      onJumpToTimestamp={handleJumpToTimestamp}
       actions={
         <div className="flex items-center gap-2">
           <button
@@ -159,6 +166,10 @@ function VideoDetailWrapper() {
           error={videoError}
           refetchTranscript={refetchTranscript}
           refetchVideo={refetchVideo}
+          searchQuery={searchQuery}
+          setSearchQuery={setSearchQuery}
+          jumpTimestamp={jumpTimestamp}
+          onJumpToTimestamp={handleJumpToTimestamp}
         />
       </ErrorBoundary>
     </AppShell>
@@ -175,6 +186,10 @@ interface VideoDetailInnerProps {
   error: any;
   refetchTranscript: () => void;
   refetchVideo: () => void;
+  searchQuery: string;
+  setSearchQuery: (q: string) => void;
+  jumpTimestamp?: number;
+  onJumpToTimestamp: (secs: number) => void;
 }
 
 function VideoDetailInner({
@@ -187,6 +202,10 @@ function VideoDetailInner({
   error,
   refetchTranscript,
   refetchVideo,
+  searchQuery,
+  setSearchQuery,
+  jumpTimestamp,
+  onJumpToTimestamp,
 }: VideoDetailInnerProps) {
   if (isLoading) {
     return <VideoDetailSkeleton />;
@@ -238,7 +257,6 @@ function VideoDetailInner({
   const videoRef = useRef<HTMLVideoElement>(null);
   const [currentTime, setCurrentTime] = useState<number>(0);
   const [duration, setDuration] = useState<number>(0);
-  const [searchQuery, setSearchQuery] = useState<string>("");
   const transcriptRowRefs = useRef<{ [key: number]: HTMLDivElement | null }>({});
 
   const isAudio = video?.video_url?.toLowerCase().split("?")[0].endsWith(".mp3");
@@ -248,6 +266,14 @@ function VideoDetailInner({
       setDuration(video.duration_seconds);
     }
   }, [video?.duration_seconds]);
+
+  useEffect(() => {
+    if (typeof jumpTimestamp === "number" && videoRef.current) {
+      videoRef.current.currentTime = jumpTimestamp;
+      setCurrentTime(jumpTimestamp);
+      videoRef.current.play().catch(() => {});
+    }
+  }, [jumpTimestamp]);
 
   useEffect(() => {
     if (!searchQuery.trim() || !transcript?.segments) return;
@@ -274,6 +300,11 @@ function VideoDetailInner({
   const handleLoadedMetadata = () => {
     if (videoRef.current) {
       setDuration(videoRef.current.duration || video?.duration_seconds || 0);
+      if (typeof jumpTimestamp === "number" && jumpTimestamp > 0) {
+        videoRef.current.currentTime = jumpTimestamp;
+        setCurrentTime(jumpTimestamp);
+        videoRef.current.play().catch(() => {});
+      }
     }
   };
 
@@ -298,6 +329,35 @@ function VideoDetailInner({
       setCurrentTime(secs);
       videoRef.current.play().catch(() => {});
     }
+    if (onJumpToTimestamp) {
+      onJumpToTimestamp(secs);
+    }
+  };
+
+  const getTimestampForTakeaway = (takeawayText: string): number => {
+    if (!takeawayText) return 0;
+    const match = takeawayText.match(/(?:(\d{1,2}):)?(\d{1,2}):(\d{2})/);
+    if (match) {
+      const hours = match[1] ? parseInt(match[1], 10) : 0;
+      const mins = parseInt(match[2], 10);
+      const secs = parseInt(match[3], 10);
+      return hours * 3600 + mins * 60 + secs;
+    }
+    if (transcript?.segments) {
+      const words = takeawayText.toLowerCase().replace(/[^\w\s]/g, "").split(/\s+/).filter((w) => w.length > 3);
+      let bestMatch = transcript.segments[0];
+      let maxHits = 0;
+      for (const seg of transcript.segments) {
+        const segText = seg.text.toLowerCase();
+        const hits = words.reduce((acc, w) => acc + (segText.includes(w) ? 1 : 0), 0);
+        if (hits > maxHits) {
+          maxHits = hits;
+          bestMatch = seg;
+        }
+      }
+      if (maxHits > 0) return bestMatch.start;
+    }
+    return 0;
   };
 
   const totalDuration = duration || video?.duration_seconds || 0;
@@ -461,14 +521,22 @@ function VideoDetailInner({
                   Key takeaways
                 </div>
                 <ul className="space-y-2 text-sm">
-                  {summary.bullet_takeaways?.map((k: string, idx: number) => (
-                    <li key={idx} className="flex gap-2 text-foreground">
-                      <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary" />
-                      <span>
-                        <HighlightText text={k} query={searchQuery} />
-                      </span>
-                    </li>
-                  ))}
+                  {summary.bullet_takeaways?.map((k: string, idx: number) => {
+                    const takeawayTime = getTimestampForTakeaway(k);
+                    return (
+                      <li
+                        key={idx}
+                        onClick={() => handleJump(takeawayTime)}
+                        className="flex gap-2 text-foreground cursor-pointer hover:bg-surface/80 p-1.5 rounded transition-colors group"
+                        title={`Click to jump to timestamp ${formatTime(takeawayTime)}`}
+                      >
+                        <span className="mt-1.5 size-1.5 shrink-0 rounded-full bg-primary group-hover:scale-125 transition-transform" />
+                        <span>
+                          <HighlightText text={k} query={searchQuery} />
+                        </span>
+                      </li>
+                    );
+                  })}
                 </ul>
               </div>
               <div className="mt-4 border-t border-border pt-4">
@@ -583,7 +651,7 @@ function TranscriptRow({
         isActive
           ? "bg-primary/10 border-l-4 border-primary"
           : isMatched
-          ? "bg-yellow-400/10 border-l-2 border-yellow-400"
+          ? "bg-purple-600/10 border-l-2 border-purple-400"
           : "hover:bg-surface/60"
       }`}
     >
@@ -640,4 +708,5 @@ function TranscriptRow({
     </div>
   );
 }
+
 

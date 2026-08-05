@@ -96,21 +96,39 @@ function NavGroup({
   );
 }
 
+import { HighlightText } from "@/components/highlight-text";
+
 export function AppShell({
   children,
   title,
   subtitle,
   actions,
+  searchQuery: externalSearchQuery,
+  onSearchQueryChange,
+  onJumpToTimestamp,
 }: {
   children: ReactNode;
   title: string;
   subtitle?: string;
   actions?: ReactNode;
+  searchQuery?: string;
+  onSearchQueryChange?: (q: string) => void;
+  onJumpToTimestamp?: (seconds: number) => void;
 }) {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const navigate = useNavigate();
 
-  const [searchQuery, setSearchQuery] = useState("");
+  const [internalSearchQuery, setInternalSearchQuery] = useState("");
+  const searchQuery = externalSearchQuery !== undefined ? externalSearchQuery : internalSearchQuery;
+
+  const handleSearchChange = (q: string) => {
+    if (onSearchQueryChange) {
+      onSearchQueryChange(q);
+    } else {
+      setInternalSearchQuery(q);
+    }
+  };
+
   const [searchResults, setSearchResults] = useState<any[]>([]);
   const [isSearching, setIsSearching] = useState(false);
   const [showDropdown, setShowDropdown] = useState(false);
@@ -150,10 +168,21 @@ export function AppShell({
     return () => document.removeEventListener("mousedown", handleClickOutside);
   }, []);
 
-  const handleResultClick = (video_id: string) => {
+  const handleResultClick = (item: any) => {
     setShowDropdown(false);
-    setSearchQuery("");
-    navigate({ to: `/app/videos/${video_id}` as any });
+    const secs = typeof item.timestamp_seconds === "number" ? item.timestamp_seconds : 0;
+    
+    if (onJumpToTimestamp && pathname.includes(`/app/videos/${item.video_id}`)) {
+      onJumpToTimestamp(secs);
+    } else {
+      navigate({
+        to: `/app/videos/${item.video_id}` as any,
+        search: {
+          t: secs,
+          q: searchQuery.trim(),
+        } as any,
+      });
+    }
   };
 
   return (
@@ -203,13 +232,13 @@ export function AppShell({
               <input
                 type="search"
                 value={searchQuery}
-                onChange={(e) => setSearchQuery(e.target.value)}
+                onChange={(e) => handleSearchChange(e.target.value)}
                 onFocus={() => searchQuery.trim() && setShowDropdown(true)}
                 placeholder="Search videos, transcripts, moments…"
                 className="w-full bg-transparent text-sm text-foreground placeholder:text-muted-foreground focus:outline-none"
               />
               {searchQuery ? (
-                <button onClick={() => setSearchQuery("")} className="text-muted-foreground hover:text-foreground">
+                <button onClick={() => handleSearchChange("")} className="text-muted-foreground hover:text-foreground">
                   <X className="size-4" />
                 </button>
               ) : (
@@ -235,7 +264,7 @@ export function AppShell({
                     {searchResults.map((item: any, idx: number) => (
                       <button
                         key={idx}
-                        onClick={() => handleResultClick(item.video_id)}
+                        onClick={() => handleResultClick(item)}
                         className="w-full text-left p-3 hover:bg-primary/10 rounded-lg transition-colors flex items-start gap-3 group"
                       >
                         {item.type === "video" ? (
@@ -248,14 +277,14 @@ export function AppShell({
                         <div className="min-w-0 flex-1">
                           <div className="flex items-center justify-between gap-2">
                             <span className="text-xs font-semibold text-foreground group-hover:text-primary transition-colors truncate">
-                              {item.video_title}
+                              <HighlightText text={item.video_title} query={searchQuery} />
                             </span>
                             <span className="font-mono-tech text-[10px] uppercase text-primary font-bold shrink-0">
                               {item.timestamp}
                             </span>
                           </div>
                           <p className="text-xs text-muted-foreground line-clamp-2 mt-0.5">
-                            {item.match_text}
+                            <HighlightText text={item.match_text} query={searchQuery} />
                           </p>
                         </div>
                       </button>
