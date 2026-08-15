@@ -1,5 +1,6 @@
 import { createFileRoute, Link } from "@tanstack/react-router";
 import { Mail, Lock, ArrowRight } from "lucide-react";
+import { registerUserRecord } from "@/routes/app.admin";
 
 export const Route = createFileRoute("/login")({
   head: () => ({
@@ -45,25 +46,62 @@ export function AuthLayout({ mode }: { mode: "login" | "register" }) {
     try {
       if (isLogin) {
         const res = await apiClient.post("/auth/login", { email, password });
+        const userObj = res.data.user || {};
+        const userRole = (res.data.role || userObj.role || "learner").toLowerCase();
         localStorage.setItem("token", res.data.access_token);
-        localStorage.setItem("user_email", res.data.email);
-        localStorage.setItem("user_role", res.data.role);
-        window.location.href = "/app";
+        localStorage.setItem("user_email", res.data.email || email);
+        localStorage.setItem("user_role", userRole);
+        localStorage.setItem("user_name", userObj.full_name || email.split("@")[0]);
+        localStorage.setItem("user_id", userObj.id || "user-id");
+
+        registerUserRecord({
+          name: userObj.full_name || email.split("@")[0],
+          email: res.data.email || email,
+          role: userRole,
+        });
+
+        if (userRole === "admin" || userRole === "administrator") {
+          window.location.href = "/app/admin";
+        } else {
+          window.location.href = "/app";
+        }
       } else {
-        await apiClient.post("/auth/signup", {
+        const res = await apiClient.post("/auth/register", {
           email,
           password,
+          full_name: fullName,
           role,
         });
-        window.location.href = "/login";
+        if (res.data.access_token) {
+          const userRole = (res.data.role || role || "learner").toLowerCase();
+          localStorage.setItem("token", res.data.access_token);
+          localStorage.setItem("user_email", res.data.email || email);
+          localStorage.setItem("user_role", userRole);
+          localStorage.setItem("user_name", fullName || email.split("@")[0]);
+
+          registerUserRecord({
+            name: fullName || email.split("@")[0],
+            email: res.data.email || email,
+            role: userRole,
+          });
+
+          if (userRole === "admin" || userRole === "administrator") {
+            window.location.href = "/app/admin";
+          } else {
+            window.location.href = "/app";
+          }
+        } else {
+          window.location.href = "/login";
+        }
       }
     } catch (err: any) {
       const msg = err.response?.data?.detail || "An authentication error occurred.";
-      setErrorMsg(msg);
+      setErrorMsg(typeof msg === "string" ? msg : JSON.stringify(msg));
     } finally {
       setLoading(false);
     }
   };
+
 
   return (
     <div className="grid min-h-dvh grid-cols-1 bg-background lg:grid-cols-[1fr_1.1fr]">
@@ -157,8 +195,9 @@ export function AuthLayout({ mode }: { mode: "login" | "register" }) {
                   <option value="learner">Learner (Consume Content & Save History)</option>
                   <option value="creator">Content Creator (Upload & Generate Analytics)</option>
                   <option value="educator">Educator (Manage Lecture Materials & Students)</option>
-                  <option value="admin">Platform Administrator (System Controls)</option>
+                  <option value="admin">Administrator (Platform Operations & System Control)</option>
                 </select>
+
               </Field>
             )}
             {isLogin ? (
