@@ -5,6 +5,7 @@ import {
   LayoutDashboard,
   Upload,
   Library,
+  GraduationCap,
   Cpu,
   FileText,
   Sparkles,
@@ -26,26 +27,27 @@ import { useAuth, RoleType } from "@/context/AuthContext";
 
 const allPrimaryNav = [
   { to: "/app", label: "Dashboard", icon: LayoutDashboard, exact: true, roles: ["creator", "content_creator", "educator"] },
-  { to: "/app/upload", label: "Upload Video", icon: Upload, roles: ["creator", "content_creator", "educator"] },
-  { to: "/app/library", label: "Video Library", icon: Library, roles: ["learner", "creator", "content_creator", "educator"] },
+  { to: "/app/upload", label: "Upload Lecture", icon: Upload, roles: ["creator", "content_creator", "educator"] },
+  { to: "/app/learner/classrooms", label: "My Classrooms", icon: GraduationCap, roles: ["learner"] },
+  { to: "/app/educator/classrooms", label: "Classrooms", icon: GraduationCap, roles: ["creator", "content_creator", "educator"] },
   { to: "/app/processing", label: "AI Processing", icon: Cpu, roles: ["creator", "content_creator", "educator"] },
 ] as const;
 
 const allIntelligenceNav = [
-  { to: "/app/transcripts", label: "Transcripts", icon: FileText, roles: ["learner", "creator", "content_creator", "educator"] },
-  { to: "/app/summaries", label: "Summaries", icon: Sparkles, roles: ["learner", "creator", "content_creator", "educator"] },
-  { to: "/app/moments", label: "Key Moments", icon: Clock, roles: ["learner", "creator", "content_creator", "educator"] },
+  { to: "/app/transcripts", label: "Transcript Editor", icon: FileText, roles: ["creator", "content_creator", "educator"] },
+  { to: "/app/summaries", label: "Educational Summaries", icon: Sparkles, roles: ["creator", "content_creator", "educator"] },
+  { to: "/app/moments", label: "Key Moments", icon: Clock, roles: ["creator", "content_creator", "educator"] },
 ] as const;
 
 const allInsightsNav = [
-  { to: "/app/analytics", label: "Analytics", icon: BarChart3, roles: ["creator", "content_creator", "educator"] },
+  { to: "/app/analytics", label: "Student Engagement", icon: BarChart3, roles: ["creator", "content_creator", "educator"] },
   { to: "/app/reports", label: "Reports", icon: FileDown, roles: ["creator", "content_creator", "educator"] },
-  { to: "/app/notifications", label: "Bookmarks & History", icon: Bell, roles: ["learner", "creator", "content_creator"] },
+  { to: "/app/notifications", label: "Saved Bookmarks & History", icon: Bell, roles: ["learner", "creator", "content_creator"] },
 ] as const;
 
 const allAccountNav = [
-  { to: "/app/profile", label: "Profile", icon: User, roles: ["learner", "creator", "content_creator", "educator", "admin"] },
-  { to: "/app/settings", label: "Settings", icon: Settings, roles: ["learner", "creator", "content_creator", "educator", "admin"] },
+  { to: "/app/profile", label: "Profile & Settings", icon: User, roles: ["learner", "creator", "content_creator", "educator", "admin"] },
+  { to: "/app/settings", label: "Settings", icon: Settings, roles: ["creator", "content_creator", "educator", "admin"] },
   { to: "/app/admin", label: "Admin Console", icon: Shield, roles: ["admin"] },
 ] as const;
 
@@ -115,12 +117,14 @@ function NavGroup({
         let displayLabel = item.label;
         if (normRole.includes("EDUCATOR")) {
           if (item.to === "/app/upload") displayLabel = "Upload Lecture";
-          if (item.to === "/app/library") displayLabel = "Classroom Library";
           if (item.to === "/app/transcripts") displayLabel = "Transcript Editor";
-          if (item.to === "/app/analytics") displayLabel = "Engagement Analytics";
+          if (item.to === "/app/summaries") displayLabel = "Educational Summaries";
+          if (item.to === "/app/analytics") displayLabel = "Student Engagement";
         }
         if (normRole.includes("LEARNER")) {
-          if (item.to === "/app/library") displayLabel = "Explore Videos";
+          if (item.to === "/app/learner/classrooms" || item.to === "/app/classrooms") displayLabel = "My Classrooms";
+          if (item.to === "/app/notifications") displayLabel = "Saved Bookmarks & History";
+          if (item.to === "/app/profile") displayLabel = "Profile & Settings";
         }
         const active = item.exact ? pathname === item.to : pathname === item.to || pathname.startsWith(item.to + "/");
         return <NavItem key={item.to} to={item.to} label={displayLabel} icon={item.icon} active={active} />;

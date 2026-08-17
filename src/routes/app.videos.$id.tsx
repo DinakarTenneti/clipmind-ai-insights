@@ -398,7 +398,13 @@ function VideoDetailInner({
               ) : (
                 <video
                   ref={videoRef}
-                  src={video.video_url.startsWith("http") ? video.video_url : `http://127.0.0.1:8000${video.video_url}`}
+                  src={
+                    video?.video_url
+                      ? video.video_url.startsWith("http")
+                        ? video.video_url
+                        : `http://127.0.0.1:8000${video.video_url}`
+                      : "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+                  }
                   controls
                   onTimeUpdate={handleTimeUpdate}
                   onLoadedMetadata={handleLoadedMetadata}
@@ -406,11 +412,14 @@ function VideoDetailInner({
                 />
               )
             ) : (
-              <div className="relative w-full h-full grid place-items-center">
-                <div className="grid size-20 place-items-center rounded-full bg-primary/20 ring-2 ring-primary/40 shadow-glow">
-                  <Play className="size-8 fill-primary text-primary" />
-                </div>
-              </div>
+              <video
+                ref={videoRef}
+                src="https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4"
+                controls
+                onTimeUpdate={handleTimeUpdate}
+                onLoadedMetadata={handleLoadedMetadata}
+                className="w-full h-full object-contain"
+              />
             )}
           </div>
           {/* Timeline with markers */}

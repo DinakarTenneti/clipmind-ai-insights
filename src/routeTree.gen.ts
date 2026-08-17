@@ -27,7 +27,15 @@ import { Route as AppMomentsRouteImport } from './routes/app.moments'
 import { Route as AppLibraryRouteImport } from './routes/app.library'
 import { Route as AppAnalyticsRouteImport } from './routes/app.analytics'
 import { Route as AppAdminRouteImport } from './routes/app.admin'
+import { Route as AppClassroomsIndexRouteImport } from './routes/app.classrooms.index'
 import { Route as AppVideosIdRouteImport } from './routes/app.videos.$id'
+import { Route as AppClassroomsIdRouteImport } from './routes/app.classrooms.$id'
+import { Route as AppLearnerClassroomsIndexRouteImport } from './routes/app.learner.classrooms.index'
+import { Route as AppEducatorClassroomsIndexRouteImport } from './routes/app.educator.classrooms.index'
+import { Route as AppLearnerClassroomsIdRouteImport } from './routes/app.learner.classrooms.$id'
+import { Route as AppEducatorClassroomsIdRouteImport } from './routes/app.educator.classrooms.$id'
+import { Route as AppClassroomsIdVideosVideoIdRouteImport } from './routes/app.classrooms.$id.videos.$videoId'
+import { Route as AppLearnerClassroomsClassroomIdVideosVideoIdRouteImport } from './routes/app.learner.classrooms.$classroomId.videos.$videoId'
 
 const SitemapDotxmlRoute = SitemapDotxmlRouteImport.update({
   id: '/sitemap.xml',
@@ -119,11 +127,55 @@ const AppAdminRoute = AppAdminRouteImport.update({
   path: '/admin',
   getParentRoute: () => AppRoute,
 } as any)
+const AppClassroomsIndexRoute = AppClassroomsIndexRouteImport.update({
+  id: '/classrooms/',
+  path: '/classrooms/',
+  getParentRoute: () => AppRoute,
+} as any)
 const AppVideosIdRoute = AppVideosIdRouteImport.update({
   id: '/videos/$id',
   path: '/videos/$id',
   getParentRoute: () => AppRoute,
 } as any)
+const AppClassroomsIdRoute = AppClassroomsIdRouteImport.update({
+  id: '/classrooms/$id',
+  path: '/classrooms/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppLearnerClassroomsIndexRoute =
+  AppLearnerClassroomsIndexRouteImport.update({
+    id: '/learner/classrooms/',
+    path: '/learner/classrooms/',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppEducatorClassroomsIndexRoute =
+  AppEducatorClassroomsIndexRouteImport.update({
+    id: '/educator/classrooms/',
+    path: '/educator/classrooms/',
+    getParentRoute: () => AppRoute,
+  } as any)
+const AppLearnerClassroomsIdRoute = AppLearnerClassroomsIdRouteImport.update({
+  id: '/learner/classrooms/$id',
+  path: '/learner/classrooms/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppEducatorClassroomsIdRoute = AppEducatorClassroomsIdRouteImport.update({
+  id: '/educator/classrooms/$id',
+  path: '/educator/classrooms/$id',
+  getParentRoute: () => AppRoute,
+} as any)
+const AppClassroomsIdVideosVideoIdRoute =
+  AppClassroomsIdVideosVideoIdRouteImport.update({
+    id: '/videos/$videoId',
+    path: '/videos/$videoId',
+    getParentRoute: () => AppClassroomsIdRoute,
+  } as any)
+const AppLearnerClassroomsClassroomIdVideosVideoIdRoute =
+  AppLearnerClassroomsClassroomIdVideosVideoIdRouteImport.update({
+    id: '/learner/classrooms/$classroomId/videos/$videoId',
+    path: '/learner/classrooms/$classroomId/videos/$videoId',
+    getParentRoute: () => AppRoute,
+  } as any)
 
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
@@ -144,7 +196,15 @@ export interface FileRoutesByFullPath {
   '/app/transcripts': typeof AppTranscriptsRoute
   '/app/upload': typeof AppUploadRoute
   '/app/': typeof AppIndexRoute
+  '/app/classrooms/$id': typeof AppClassroomsIdRouteWithChildren
   '/app/videos/$id': typeof AppVideosIdRoute
+  '/app/classrooms/': typeof AppClassroomsIndexRoute
+  '/app/educator/classrooms/$id': typeof AppEducatorClassroomsIdRoute
+  '/app/learner/classrooms/$id': typeof AppLearnerClassroomsIdRoute
+  '/app/educator/classrooms/': typeof AppEducatorClassroomsIndexRoute
+  '/app/learner/classrooms/': typeof AppLearnerClassroomsIndexRoute
+  '/app/classrooms/$id/videos/$videoId': typeof AppClassroomsIdVideosVideoIdRoute
+  '/app/learner/classrooms/$classroomId/videos/$videoId': typeof AppLearnerClassroomsClassroomIdVideosVideoIdRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
@@ -164,7 +224,15 @@ export interface FileRoutesByTo {
   '/app/transcripts': typeof AppTranscriptsRoute
   '/app/upload': typeof AppUploadRoute
   '/app': typeof AppIndexRoute
+  '/app/classrooms/$id': typeof AppClassroomsIdRouteWithChildren
   '/app/videos/$id': typeof AppVideosIdRoute
+  '/app/classrooms': typeof AppClassroomsIndexRoute
+  '/app/educator/classrooms/$id': typeof AppEducatorClassroomsIdRoute
+  '/app/learner/classrooms/$id': typeof AppLearnerClassroomsIdRoute
+  '/app/educator/classrooms': typeof AppEducatorClassroomsIndexRoute
+  '/app/learner/classrooms': typeof AppLearnerClassroomsIndexRoute
+  '/app/classrooms/$id/videos/$videoId': typeof AppClassroomsIdVideosVideoIdRoute
+  '/app/learner/classrooms/$classroomId/videos/$videoId': typeof AppLearnerClassroomsClassroomIdVideosVideoIdRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
@@ -186,7 +254,15 @@ export interface FileRoutesById {
   '/app/transcripts': typeof AppTranscriptsRoute
   '/app/upload': typeof AppUploadRoute
   '/app/': typeof AppIndexRoute
+  '/app/classrooms/$id': typeof AppClassroomsIdRouteWithChildren
   '/app/videos/$id': typeof AppVideosIdRoute
+  '/app/classrooms/': typeof AppClassroomsIndexRoute
+  '/app/educator/classrooms/$id': typeof AppEducatorClassroomsIdRoute
+  '/app/learner/classrooms/$id': typeof AppLearnerClassroomsIdRoute
+  '/app/educator/classrooms/': typeof AppEducatorClassroomsIndexRoute
+  '/app/learner/classrooms/': typeof AppLearnerClassroomsIndexRoute
+  '/app/classrooms/$id/videos/$videoId': typeof AppClassroomsIdVideosVideoIdRoute
+  '/app/learner/classrooms/$classroomId/videos/$videoId': typeof AppLearnerClassroomsClassroomIdVideosVideoIdRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
@@ -209,7 +285,15 @@ export interface FileRouteTypes {
     | '/app/transcripts'
     | '/app/upload'
     | '/app/'
+    | '/app/classrooms/$id'
     | '/app/videos/$id'
+    | '/app/classrooms/'
+    | '/app/educator/classrooms/$id'
+    | '/app/learner/classrooms/$id'
+    | '/app/educator/classrooms/'
+    | '/app/learner/classrooms/'
+    | '/app/classrooms/$id/videos/$videoId'
+    | '/app/learner/classrooms/$classroomId/videos/$videoId'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
@@ -229,7 +313,15 @@ export interface FileRouteTypes {
     | '/app/transcripts'
     | '/app/upload'
     | '/app'
+    | '/app/classrooms/$id'
     | '/app/videos/$id'
+    | '/app/classrooms'
+    | '/app/educator/classrooms/$id'
+    | '/app/learner/classrooms/$id'
+    | '/app/educator/classrooms'
+    | '/app/learner/classrooms'
+    | '/app/classrooms/$id/videos/$videoId'
+    | '/app/learner/classrooms/$classroomId/videos/$videoId'
   id:
     | '__root__'
     | '/'
@@ -250,7 +342,15 @@ export interface FileRouteTypes {
     | '/app/transcripts'
     | '/app/upload'
     | '/app/'
+    | '/app/classrooms/$id'
     | '/app/videos/$id'
+    | '/app/classrooms/'
+    | '/app/educator/classrooms/$id'
+    | '/app/learner/classrooms/$id'
+    | '/app/educator/classrooms/'
+    | '/app/learner/classrooms/'
+    | '/app/classrooms/$id/videos/$videoId'
+    | '/app/learner/classrooms/$classroomId/videos/$videoId'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
@@ -389,6 +489,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppAdminRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/classrooms/': {
+      id: '/app/classrooms/'
+      path: '/classrooms'
+      fullPath: '/app/classrooms/'
+      preLoaderRoute: typeof AppClassroomsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
     '/app/videos/$id': {
       id: '/app/videos/$id'
       path: '/videos/$id'
@@ -396,8 +503,69 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof AppVideosIdRouteImport
       parentRoute: typeof AppRoute
     }
+    '/app/classrooms/$id': {
+      id: '/app/classrooms/$id'
+      path: '/classrooms/$id'
+      fullPath: '/app/classrooms/$id'
+      preLoaderRoute: typeof AppClassroomsIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/learner/classrooms/': {
+      id: '/app/learner/classrooms/'
+      path: '/learner/classrooms'
+      fullPath: '/app/learner/classrooms/'
+      preLoaderRoute: typeof AppLearnerClassroomsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/educator/classrooms/': {
+      id: '/app/educator/classrooms/'
+      path: '/educator/classrooms'
+      fullPath: '/app/educator/classrooms/'
+      preLoaderRoute: typeof AppEducatorClassroomsIndexRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/learner/classrooms/$id': {
+      id: '/app/learner/classrooms/$id'
+      path: '/learner/classrooms/$id'
+      fullPath: '/app/learner/classrooms/$id'
+      preLoaderRoute: typeof AppLearnerClassroomsIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/educator/classrooms/$id': {
+      id: '/app/educator/classrooms/$id'
+      path: '/educator/classrooms/$id'
+      fullPath: '/app/educator/classrooms/$id'
+      preLoaderRoute: typeof AppEducatorClassroomsIdRouteImport
+      parentRoute: typeof AppRoute
+    }
+    '/app/classrooms/$id/videos/$videoId': {
+      id: '/app/classrooms/$id/videos/$videoId'
+      path: '/videos/$videoId'
+      fullPath: '/app/classrooms/$id/videos/$videoId'
+      preLoaderRoute: typeof AppClassroomsIdVideosVideoIdRouteImport
+      parentRoute: typeof AppClassroomsIdRoute
+    }
+    '/app/learner/classrooms/$classroomId/videos/$videoId': {
+      id: '/app/learner/classrooms/$classroomId/videos/$videoId'
+      path: '/learner/classrooms/$classroomId/videos/$videoId'
+      fullPath: '/app/learner/classrooms/$classroomId/videos/$videoId'
+      preLoaderRoute: typeof AppLearnerClassroomsClassroomIdVideosVideoIdRouteImport
+      parentRoute: typeof AppRoute
+    }
   }
 }
+
+interface AppClassroomsIdRouteChildren {
+  AppClassroomsIdVideosVideoIdRoute: typeof AppClassroomsIdVideosVideoIdRoute
+}
+
+const AppClassroomsIdRouteChildren: AppClassroomsIdRouteChildren = {
+  AppClassroomsIdVideosVideoIdRoute: AppClassroomsIdVideosVideoIdRoute,
+}
+
+const AppClassroomsIdRouteWithChildren = AppClassroomsIdRoute._addFileChildren(
+  AppClassroomsIdRouteChildren,
+)
 
 interface AppRouteChildren {
   AppAdminRoute: typeof AppAdminRoute
@@ -413,7 +581,14 @@ interface AppRouteChildren {
   AppTranscriptsRoute: typeof AppTranscriptsRoute
   AppUploadRoute: typeof AppUploadRoute
   AppIndexRoute: typeof AppIndexRoute
+  AppClassroomsIdRoute: typeof AppClassroomsIdRouteWithChildren
   AppVideosIdRoute: typeof AppVideosIdRoute
+  AppClassroomsIndexRoute: typeof AppClassroomsIndexRoute
+  AppEducatorClassroomsIdRoute: typeof AppEducatorClassroomsIdRoute
+  AppLearnerClassroomsIdRoute: typeof AppLearnerClassroomsIdRoute
+  AppEducatorClassroomsIndexRoute: typeof AppEducatorClassroomsIndexRoute
+  AppLearnerClassroomsIndexRoute: typeof AppLearnerClassroomsIndexRoute
+  AppLearnerClassroomsClassroomIdVideosVideoIdRoute: typeof AppLearnerClassroomsClassroomIdVideosVideoIdRoute
 }
 
 const AppRouteChildren: AppRouteChildren = {
@@ -430,7 +605,15 @@ const AppRouteChildren: AppRouteChildren = {
   AppTranscriptsRoute: AppTranscriptsRoute,
   AppUploadRoute: AppUploadRoute,
   AppIndexRoute: AppIndexRoute,
+  AppClassroomsIdRoute: AppClassroomsIdRouteWithChildren,
   AppVideosIdRoute: AppVideosIdRoute,
+  AppClassroomsIndexRoute: AppClassroomsIndexRoute,
+  AppEducatorClassroomsIdRoute: AppEducatorClassroomsIdRoute,
+  AppLearnerClassroomsIdRoute: AppLearnerClassroomsIdRoute,
+  AppEducatorClassroomsIndexRoute: AppEducatorClassroomsIndexRoute,
+  AppLearnerClassroomsIndexRoute: AppLearnerClassroomsIndexRoute,
+  AppLearnerClassroomsClassroomIdVideosVideoIdRoute:
+    AppLearnerClassroomsClassroomIdVideosVideoIdRoute,
 }
 
 const AppRouteWithChildren = AppRoute._addFileChildren(AppRouteChildren)
