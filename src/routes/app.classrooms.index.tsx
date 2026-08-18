@@ -39,18 +39,8 @@ const DEFAULT_MOCK_CLASSROOMS: ClassroomItem[] = [
     description:
       "Comprehensive course covering Whisper ASR architectures, BART summarization synthesis, and key moment timestamp indexing.",
     code: "RCU58J",
-    educator_name: "Dr. Sarah Jenkins",
-    student_count: 24,
-    created_at: new Date().toISOString(),
-  },
-  {
-    id: "c102-demo-uuid",
-    name: "ENG204: Modern NLP & Text Summarization",
-    description:
-      "In-depth study of Transformer models, abstractive text summarization, and interactive transcript analysis.",
-    code: "EVOIX9",
-    educator_name: "Prof. Marcus Vance",
-    student_count: 18,
+    educator_name: "Dinakar Tenneti",
+    student_count: 1,
     created_at: new Date().toISOString(),
   },
 ];

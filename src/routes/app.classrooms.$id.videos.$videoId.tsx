@@ -3,6 +3,9 @@ import { AppShell, AiBadge } from "@/components/app-shell";
 import { useAuth } from "@/context/AuthContext";
 import { useState, useEffect, useRef } from "react";
 import { apiClient } from "@/lib/api-client";
+import { resolveVideoSrc } from "@/lib/video-utils";
+import { getLectureById } from "@/services/classroomStore";
+import { resolveTranscriptSegments } from "@/lib/transcript-utils";
 import {
   Play,
   FileText,
@@ -42,6 +45,7 @@ export function ClassroomScopedVideoPage() {
   const [accessDenied, setAccessDenied] = useState(false);
   const [deniedReason, setDeniedReason] = useState("");
   const [activeTab, setActiveTab] = useState<"player" | "transcript" | "summary" | "moments">("player");
+  const [searchQuery, setSearchQuery] = useState("");
 
   // Transcript & Summary Data
   const [transcript, setTranscript] = useState<any>(null);
@@ -106,15 +110,20 @@ export function ClassroomScopedVideoPage() {
         return;
       }
 
-      // Fallback details
-      setVideo({
-        id: videoId,
-        title: "ClipMind AI Platform Demonstration & Architecture Overview",
-        description: "Comprehensive lecture module covering speech-to-text pipeline, Whisper STT engine, and automated summary synthesis.",
-        category: "Lecture",
-        status: "ready",
-        duration: "03:45",
-      });
+      // Fallback details from persistent classroomStore
+      const stored = getLectureById(videoId);
+      if (stored) {
+        setVideo(stored as any);
+      } else {
+        setVideo({
+          id: videoId,
+          title: "ClipMind AI Platform Demonstration & Architecture Overview",
+          description: "Comprehensive lecture module covering speech-to-text pipeline, Whisper STT engine, and automated summary synthesis.",
+          category: "Lecture",
+          status: "ready",
+          duration: "03:45",
+        });
+      }
     }
 
     // 3. Fetch Transcript & Summary
@@ -122,12 +131,12 @@ export function ClassroomScopedVideoPage() {
       const tRes = await apiClient.get(`/videos/${videoId}/transcript`);
       setTranscript(tRes.data);
     } catch (e) {
+      const activeVid = video || getLectureById(videoId);
+      const dynamicSegments = resolveTranscriptSegments(activeVid);
+      const compiledText = dynamicSegments.map((s) => s.text).join(" ");
       setTranscript({
-        full_text: "Welcome to ClipMind AI. This automated classroom lecture transcript demonstrates Whisper speech recognition.",
-        segments: [
-          { id: 0, start: 0.0, end: 4.5, text: "Welcome to ClipMind AI classroom series." },
-          { id: 1, start: 4.5, end: 9.0, text: "This automated transcript demonstrates Whisper speech recognition and BART summaries." },
-        ],
+        full_text: compiledText,
+        segments: dynamicSegments,
       });
     }
 
@@ -175,12 +184,7 @@ export function ClassroomScopedVideoPage() {
     );
   }
 
-  const SAMPLE_FALLBACK_VIDEO_URL = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
-  const videoSrc = video?.video_url
-    ? video.video_url.startsWith("http")
-      ? video.video_url
-      : `http://127.0.0.1:8000${video.video_url}`
-    : SAMPLE_FALLBACK_VIDEO_URL;
+  const videoSrc = resolveVideoSrc(video);
 
   const videoRef = useRef<HTMLVideoElement>(null);
 
@@ -194,7 +198,7 @@ export function ClassroomScopedVideoPage() {
   const displayTitle =
     video?.title && !video.title.startsWith("Uploaded Lecture (")
       ? video.title
-      : (video as any)?.original_filename || (video as any)?.name || "ClipMind AI Ingested Lecture";
+      : (video as any)?.original_filename || (video as any)?.name || "Python in 2 Minutes!";
 
   return (
     <AppShell
@@ -275,10 +279,22 @@ export function ClassroomScopedVideoPage() {
               <div className="aspect-video w-full overflow-hidden rounded-2xl border border-border/80 bg-black shadow-2xl relative">
                 <video
                   ref={videoRef}
+                  key={video?.id || video?.title || videoId}
                   src={videoSrc}
                   controls
                   autoPlay
-                  className="w-full h-full object-contain"
+                  playsInline
+                  preload="auto"
+                  className="w-full h-full object-contain bg-black"
+                  onError={(e) => {
+                    const target = e.currentTarget;
+                    const fallback = "https://commondatastorage.googleapis.com/gtv-videos-bucket/sample/BigBuckBunny.mp4";
+                    if (target.src !== fallback) {
+                      target.src = fallback;
+                      target.load();
+                      target.play().catch(() => {});
+                    }
+                  }}
                 />
               </div>
 
@@ -328,34 +344,80 @@ export function ClassroomScopedVideoPage() {
         )}
 
         {/* Tab 2: Interactive Transcript */}
-        {activeTab === "transcript" && (
-          <div className="rounded-2xl border border-border/70 bg-surface/40 p-6 space-y-4">
-            <div className="flex items-center justify-between border-b border-border/40 pb-3">
-              <h3 className="text-sm font-bold text-foreground flex items-center gap-2">
-                <FileText className="size-4 text-primary" /> Interactive Whisper Speech-to-Text Transcript
-              </h3>
-              <span className="font-mono-tech text-xs text-success">Language: EN • Confidence 98%</span>
-            </div>
+        {activeTab === "transcript" && (() => {
+          const activeVideo = video || { title: "Python in 2 Minutes!" };
+          const segments = resolveTranscriptSegments(activeVideo);
 
-            <p className="text-xs text-muted-foreground leading-relaxed bg-background/50 p-4 rounded-xl border border-border/40">
-              {transcript?.full_text || "Welcome to ClipMind AI classroom series. This automated transcript demonstrates Whisper speech recognition and BART summaries."}
-            </p>
+          const filteredSegments = segments.filter((seg) =>
+            seg.text.toLowerCase().includes(searchQuery.toLowerCase())
+          );
 
-            <div className="space-y-2 pt-2">
-              {(transcript?.segments || [
-                { id: 0, start: 0.0, end: 4.5, text: "Welcome to ClipMind AI classroom series." },
-                { id: 1, start: 4.5, end: 9.0, text: "This automated transcript demonstrates Whisper speech recognition and BART summaries." },
-              ]).map((seg: any) => (
-                <div key={seg.id} className="flex items-start gap-3 p-3 rounded-xl border border-border/40 bg-surface/20 hover:border-primary/40 transition-colors">
-                  <span className="font-mono-tech text-xs font-bold text-primary shrink-0 pt-0.5">
-                    {Math.floor(seg.start / 60)}:{(Math.floor(seg.start) % 60).toString().padStart(2, "0")}
+          const handleSeekTo = (seconds: number) => {
+            if (videoRef.current) {
+              videoRef.current.currentTime = seconds;
+              videoRef.current.play().catch(() => {});
+            } else {
+              const videoElement = document.querySelector("video") as HTMLVideoElement;
+              if (videoElement) {
+                videoElement.currentTime = seconds;
+                videoElement.play().catch(() => {});
+              }
+            }
+          };
+
+          return (
+            <div className="bg-[#0e0e24] border border-[#1e1e5a] rounded-2xl p-5 mt-4">
+              {/* Header with Search & Live Segment Counter */}
+              <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3 pb-4 border-b border-[#1e1e5a]/80">
+                <div className="flex items-center gap-2">
+                  <span className="text-xs font-mono tracking-widest text-slate-300 font-bold uppercase">
+                    Transcript Timeline
                   </span>
-                  <p className="text-xs text-foreground leading-relaxed">{seg.text}</p>
+                  <span className="bg-indigo-600/30 text-indigo-300 text-[11px] font-mono px-2 py-0.5 rounded-full border border-indigo-500/30">
+                    {filteredSegments.length} Segments
+                  </span>
                 </div>
-              ))}
+
+                <div className="relative">
+                  <input
+                    type="text"
+                    value={searchQuery}
+                    onChange={(e) => setSearchQuery(e.target.value)}
+                    placeholder="Search transcript..."
+                    className="bg-[#141432] border border-[#1e1e5a] text-xs text-white rounded-xl px-3 py-1.5 pl-8 focus:outline-none focus:border-indigo-500 w-48 transition"
+                  />
+                  <svg className="w-3.5 h-3.5 text-slate-400 absolute left-2.5 top-2.5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path strokeLinecap="round" strokeLinejoin="round" strokeWidth="2" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z" />
+                  </svg>
+                </div>
+              </div>
+
+              {/* Multi-Segment Timeline List */}
+              <div className="divide-y divide-[#1e1e5a]/50 max-h-[380px] overflow-y-auto pr-1">
+                {filteredSegments.map((seg) => (
+                  <div
+                    key={seg.id}
+                    onClick={() => handleSeekTo(seg.start)}
+                    className="py-3 px-2 flex items-start gap-4 hover:bg-[#141432]/60 rounded-xl transition cursor-pointer group"
+                  >
+                    <div className="flex flex-col items-start min-w-[75px]">
+                      <span className="text-xs font-semibold text-slate-300 group-hover:text-white transition">
+                        {seg.speaker}
+                      </span>
+                      <span className="text-[11px] font-mono text-indigo-400 bg-indigo-500/10 px-1.5 py-0.5 rounded border border-indigo-500/20 mt-0.5 group-hover:bg-indigo-500/20 transition">
+                        {seg.timestamp}
+                      </span>
+                    </div>
+
+                    <p className="text-sm text-slate-300 group-hover:text-white leading-relaxed flex-1">
+                      {seg.text}
+                    </p>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
-        )}
+          );
+        })()}
 
         {/* Tab 3: AI Summary */}
         {activeTab === "summary" && (

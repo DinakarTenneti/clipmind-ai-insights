@@ -3,6 +3,7 @@ import { AppShell, Panel, PanelHeader, ProgressBar } from "@/components/app-shel
 import { UploadCloud, FileVideo, Sparkles, Loader2, AlertCircle } from "lucide-react";
 import { useState, useRef, useEffect } from "react";
 import { ErrorBoundary } from "@/components/error-boundary";
+import { addLectureToClassroom } from "@/services/classroomStore";
 
 export const Route = createFileRoute("/app/upload")({
   head: () => ({ meta: [{ title: "Upload — ClipMind AI" }] }),
@@ -109,6 +110,8 @@ function UploadPage() {
 
     handleCancelUpload();
 
+    const blobUrl = URL.createObjectURL(file);
+
     setIsUploading(true);
     setUploadProgress(10);
     setBackendOffline(false);
@@ -146,8 +149,23 @@ function UploadPage() {
 
       if (response.ok) {
         const data = await response.json();
-        const videoId = data.video_id || "demo-video-1";
+        const videoId = data.video_id || `up_${Date.now()}`;
         localStorage.setItem("latest_upload_id", videoId);
+        localStorage.setItem(`clipmind_video_blob_${videoId}`, blobUrl);
+
+        // Add to persistent classroom store
+        addLectureToClassroom({
+          id: videoId,
+          classroomId: "c101-demo-uuid",
+          title: title || file.name.replace(/\.[^/.]+$/, ""),
+          description: description || "Classroom lecture module with synchronized AI transcript and summaries.",
+          videoUrl: blobUrl,
+          blobUrl: blobUrl,
+          duration: "03:45",
+          category: category || "Lecture",
+          status: "READY",
+        });
+
         setUploadProgress(100);
         setTimeout(() => {
           setIsUploading(false);
@@ -173,8 +191,22 @@ function UploadPage() {
           }
           setUploadProgress(100);
 
-          const demoId = "demo-video-1";
+          const demoId = `up_${Date.now()}`;
           localStorage.setItem("latest_upload_id", demoId);
+          localStorage.setItem(`clipmind_video_blob_${demoId}`, blobUrl);
+
+          // Add to persistent classroom store
+          addLectureToClassroom({
+            id: demoId,
+            classroomId: "c101-demo-uuid",
+            title: title || file.name.replace(/\.[^/.]+$/, ""),
+            description: description || "Classroom lecture module with synchronized AI transcript and summaries.",
+            videoUrl: blobUrl,
+            blobUrl: blobUrl,
+            duration: "03:45",
+            category: category || "Lecture",
+            status: "READY",
+          });
 
           // Auto-navigate to video details after reaching 100%
           setTimeout(() => {

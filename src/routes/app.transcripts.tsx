@@ -6,6 +6,7 @@ import { apiClient } from "@/lib/api-client";
 import { ErrorBoundary } from "@/components/error-boundary";
 import { useEffect, useState } from "react";
 import { HighlightText } from "@/components/highlight-text";
+import { resolveTranscriptSegments } from "@/lib/transcript-utils";
 import { z } from "zod";
 
 const transcriptSearchSchema = z.object({
@@ -77,22 +78,29 @@ function TranscriptPage() {
     return `${mins.toString().padStart(2, "0")}:${secs.toString().padStart(2, "0")}`;
   }
 
-  const wordCount = transcriptData?.raw_text_compiled
-    ? transcriptData.raw_text_compiled.trim().split(/\s+/).filter(Boolean).length
-    : 0;
+  const resolvedSegments = resolveTranscriptSegments(videoData);
+  const activeSegmentsList =
+    transcriptData?.segments && transcriptData.segments.length > 0
+      ? transcriptData.segments
+      : resolvedSegments;
 
-  const filteredSegments = (transcriptData?.segments || []).filter((s: any) =>
+  const rawText =
+    transcriptData?.raw_text_compiled || activeSegmentsList.map((s: any) => s.text).join(" ");
+
+  const wordCount = rawText.trim().split(/\s+/).filter(Boolean).length;
+
+  const filteredSegments = activeSegmentsList.filter((s: any) =>
     s.text.toLowerCase().includes(searchQuery.toLowerCase())
   );
 
   // Extract speaker stats
-  const speakerStats = (transcriptData?.segments || []).reduce((acc: Record<string, number>, curr: any) => {
+  const speakerStats = activeSegmentsList.reduce((acc: Record<string, number>, curr: any) => {
     const spk = curr.speaker || "Speaker 1";
     acc[spk] = (acc[spk] || 0) + 1;
     return acc;
   }, {} as Record<string, number>);
 
-  const totalSegments = (transcriptData?.segments || []).length || 1;
+  const totalSegments = activeSegmentsList.length || 1;
   const speakerList = Object.entries(speakerStats).map(([name, count]) => ({
     name,
     pct: Math.round(((count as number) / totalSegments) * 100),
