@@ -64,7 +64,7 @@ npm run dev
 Open the local URL shown in your terminal. Usually, it is:
 
 ```text
-http://localhost:5173
+(http://localhost:8080/)
 ```
 
 ## Project Goal
